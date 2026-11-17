@@ -223,8 +223,8 @@ def test_visualizer_receives_colors_and_labels():
     services.use_case().execute("a.png", b"img", 2.0)
 
     first, second = services.visualizer.items
-    assert first.label == "cell #1 (0.91)" and first.is_edge is False
-    assert second.label == "embryo #2 (0.88)" and second.is_edge is True
+    assert first.label == "#1" and first.is_edge is False
+    assert second.label == "#2" and second.is_edge is True
 
 
 def test_storage_receives_file_name_image_and_metrics():

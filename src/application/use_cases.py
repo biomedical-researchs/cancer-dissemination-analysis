@@ -117,7 +117,7 @@ class AnalyzeMicroscopeImageUseCase:
             OverlayItem(
                 mask=masks[cell.id],
                 bounding_box=cell.bounding_box,
-                label=f"{cell.object_class.label} #{cell.id} ({cell.confidence:.2f})",
+                label=f"#{cell.id}",  # Ayrıntılar (sınıf, skor, alan) arayüzdeki tabloda
                 is_edge=result.is_edge(cell),
             )
             for cell in result.cells

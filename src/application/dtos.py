@@ -41,7 +41,7 @@ class OverlayItem:
 
     mask: MaskArray
     bounding_box: Tuple[int, int, int, int]
-    label: str  # Örn: "cell #3 (0.91)"
+    label: str  # Örn: "#3" (tablodaki id ile eşleşir)
     is_edge: bool  # True ise kırmızı, False ise yeşil çizilir
 
 
