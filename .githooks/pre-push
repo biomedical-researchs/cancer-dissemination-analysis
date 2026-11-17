@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -e
+
+echo "[CI] Kod GitHub'a gönderilmeden önce kontrol ediliyor..."
+
+# İşletim sistemine göre (Windows / Mac) venv içindeki Python'u seç
+if [ -f "venv/Scripts/python.exe" ]; then
+    PYTHON_CMD="venv/Scripts/python.exe"
+elif [ -f "venv/bin/python" ]; then
+    PYTHON_CMD="venv/bin/python"
+else
+    echo "[HATA] Sanal ortam (venv) bulunamadı! Önce venv kurulumunu tamamlayın."
+    exit 1
+fi
+
+echo "1/2: Python dosyaları bellekte derleniyor (Syntax & Bytecode kontrolü)..."
+$PYTHON_CMD -B -m compileall -q src tests main.py config.py
+
+echo "2/2: Birim ve entegrasyon testleri koşturuluyor..."
+$PYTHON_CMD -B -m pytest -p no:cacheprovider -v
+
+echo "[BAŞARILI] Tüm kontroller geçti, kod GitHub'a gönderiliyor!"
