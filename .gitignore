@@ -1,0 +1,31 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# --- Sanal ortam ---
+venv/
+.venv/
+.env
+
+# --- İşletim sistemi ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Editör ---
+.vscode/
+.idea/
+
+# --- Streamlit ---
+.streamlit/secrets.toml
+
+# --- Model ağırlıkları ---
+weights/*
+!weights/.gitkeep
+*.pt
+runs/
+
+# --- Analiz çıktıları ---
+data/test_results/*
+!data/test_results/.gitkeep

@@ -1,0 +1,6 @@
+# AI paketleri (torch, ultralytics) ve OpenCV bilerek burada yok.
+# Kurulum: pip install torch ultralytics
+
+streamlit   # Web arayüzü
+pandas      # Metrik tablosu ve CSV çıktısı
+pytest      # Domain ve use case testleri
