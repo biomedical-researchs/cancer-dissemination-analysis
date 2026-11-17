@@ -1,0 +1,10 @@
+# Streamlit ayarları. Değerler config.py ile uyumlu tutulmalıdır.
+
+[server]
+# config.MAX_FILE_SIZE_MB ile aynı. Yükleme alanında doğru sınırı gösterir
+# ve büyük dosyaları daha tarayıcıdayken reddeder.
+maxUploadSize = 15
+
+[browser]
+# Kullanım istatistiklerini Streamlit'e gönderme
+gatherUsageStats = false
