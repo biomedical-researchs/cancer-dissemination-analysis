@@ -11,7 +11,7 @@ BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 IMAGE_DIR = DATA_DIR / "sample_images"
 RESULTS_DIR = DATA_DIR / "test_results"
-WEIGHTS_PATH = BASE_DIR / "weights" / "best_model.pt"
+WEIGHTS_PATH = BASE_DIR / "weights" / "best_v2.pt"
 
 # --- Dosya kuralları (Application) ----------------------------------------
 ALLOWED_EXTENSIONS = frozenset({".jpg", ".jpeg", ".png"})
@@ -19,7 +19,7 @@ MAX_FILE_SIZE_MB = 15  # .streamlit/config.toml içindeki maxUploadSize ile ayn�
 MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
 
 # --- Domain kuralları -----------------------------------------------------
-CONFIDENCE_THRESHOLD = 0.70  # Kural 1: Bu değerin altındaki nesneler elenir
+CONFIDENCE_THRESHOLD = 0.35 # Kural 1: Bu değerin altındaki nesneler elenir
 
 # Piksel–mikrometre oranı (1 piksel kaç µm). Yer tutucu değerdir:
 # gerçek mikroskop kalibrasyonu bulununca burası güncellenmelidir.

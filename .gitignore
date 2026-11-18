@@ -21,9 +21,7 @@ desktop.ini
 .streamlit/secrets.toml
 
 # --- Model ağırlıkları ---
-weights/*
 !weights/.gitkeep
-*.pt
 runs/
 
 # --- Analiz çıktıları ---

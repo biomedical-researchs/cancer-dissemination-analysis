@@ -17,6 +17,7 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from typing import List, Tuple
+import uuid
 
 import cv2
 import numpy as np
@@ -210,7 +211,8 @@ class FileResultStorage(IResultStorage):
         metrics: List[ObjectMetricDTO],
     ) -> SavedPaths:
         self._output_dir.mkdir(parents=True, exist_ok=True)
-        base = f"{self._safe_stem(source_name)}_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}"
+        unique_id = uuid.uuid4().hex[:6]
+        base = f"{self._safe_stem(source_name)}_{unique_id}"
         image_path = self._output_dir / f"{base}_annotated.png"
         metrics_path = self._output_dir / f"{base}_metrics.csv"
 

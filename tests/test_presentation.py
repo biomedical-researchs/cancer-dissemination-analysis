@@ -333,11 +333,11 @@ class TestMain:
 def test_config_values_match_documentation():
     import config
 
-    assert config.CONFIDENCE_THRESHOLD == 0.70
+    assert config.CONFIDENCE_THRESHOLD == 0.35
     assert config.MAX_FILE_SIZE_BYTES == 15 * 1024 * 1024
     assert config.ALLOWED_EXTENSIONS == {".jpg", ".jpeg", ".png"}
     assert config.DEFAULT_PIXEL_TO_UM_RATIO > 0
-    assert config.WEIGHTS_PATH.name == "best_model.pt"
+    assert config.WEIGHTS_PATH.name == "best_v2.pt"
 
 
 def test_streamlit_upload_limit_matches_config():
