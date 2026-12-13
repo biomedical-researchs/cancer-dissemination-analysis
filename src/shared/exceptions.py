@@ -1,8 +1,8 @@
-"""Project-specific domain exception hierarchy.
+"""Project-specific shared exception hierarchy.
 
 Dependency rule:
     Pure Python standard library only. Must have zero external dependencies
-    and must not import from application, infrastructure, or presentation.
+    and must not import from `src/modules/` or `src/presentation/`.
 """
 
 

@@ -1,7 +1,7 @@
 """Smoke tests verifying the clean repository skeleton imports cleanly."""
 
 import config
-from src.domain.exceptions import AppBaseError
+from src.shared.exceptions import AppBaseError
 
 
 def test_config_base_dir_exists():
