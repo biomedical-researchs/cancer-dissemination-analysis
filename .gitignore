@@ -3,32 +3,21 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 
-# --- Sanal ortam ---
+# --- Virtual environment ---
 venv/
 .venv/
 .env
 
-# --- İşletim sistemi ---
+# --- OS ---
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# --- Editör ---
+# --- IDE / Editor ---
 .vscode/
 .idea/
 
-# --- Streamlit ---
-.streamlit/secrets.toml
-
-# --- Model ağırlıkları ---
-!weights/.gitkeep
-runs/
-
-# --- Analiz çıktıları ---
+# --- Analysis outputs ---
 data/test_results/*
 !data/test_results/.gitkeep
-
 outputs/
-
-# --- Claude masaüstü uygulaması ---
-Claude outputs/

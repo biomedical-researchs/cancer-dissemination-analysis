@@ -1,38 +1,11 @@
-"""
-Tüm dosya yolları ve sabit ayarlar tek merkezden burada yönetilir.
-Bir yolu veya ayarı değiştirmek için sadece bu dosyaya dokunulur.
-Yollar pathlib ile kurulduğu için Mac ve Windows'ta aynı şekilde çalışır.
-"""
+"""Centralized project paths and logging configuration."""
 
 from pathlib import Path
 
-# --- Yollar ---------------------------------------------------------------
+# --- Paths ----------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
-IMAGE_DIR = DATA_DIR / "sample_images"
 RESULTS_DIR = DATA_DIR / "test_results"
-WEIGHTS_PATH = BASE_DIR / "weights" / "best_v2.pt"
-
-# --- Dosya kuralları (Application) ----------------------------------------
-ALLOWED_EXTENSIONS = frozenset({".jpg", ".jpeg", ".png"})
-MAX_FILE_SIZE_MB = 15  # .streamlit/config.toml içindeki maxUploadSize ile aynı tutulmalı
-MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
-
-# --- Domain kuralları -----------------------------------------------------
-CONFIDENCE_THRESHOLD = 0.35 # Kural 1: Bu değerin altındaki nesneler elenir
-
-# Piksel–mikrometre oranı (1 piksel kaç µm). Yer tutucu değerdir:
-# gerçek mikroskop kalibrasyonu bulununca burası güncellenmelidir.
-# Kullanıcı arayüzden de değiştirebilir.
-DEFAULT_PIXEL_TO_UM_RATIO = 1.0
-
-# --- Model ----------------------------------------------------------------
-MODEL_MIN_CONFIDENCE = 0.25  # Modelin döndüreceği en düşük skor (eşik altı tespitler loglanır)
-MODEL_IMAGE_SIZE = 640  # Eğitimdeki imgsz ile aynı olmalı
-
-# "auto": Apple Silicon'da "mps", NVIDIA ekran kartında "0" (CUDA), diğer durumlarda "cpu".
-# Elle seçmek için "mps", "cpu" veya "0" yazılabilir.
-DEVICE = "auto"
 
 # --- Logging --------------------------------------------------------------
 LOG_LEVEL = "INFO"
