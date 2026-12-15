@@ -1,0 +1,5 @@
+# Optional heavy deep-learning inference dependencies for Model 1 (MonaiRoiSegmenter).
+# Kept separate from requirements.in so lightweight local unit tests and GitHub Actions CI
+# remain fast without downloading multi-gigabyte PyTorch wheels.
+torch
+monai

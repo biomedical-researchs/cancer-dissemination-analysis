@@ -21,3 +21,9 @@ desktop.ini
 data/test_results/*
 !data/test_results/.gitkeep
 outputs/
+
+# --- Temp & packaging artifacts ---
+repomix-output*.xml
+*.zip
+*.egg-info/
+build/

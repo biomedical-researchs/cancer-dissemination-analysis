@@ -1,1 +1,8 @@
 pytest
+numpy
+scipy
+opencv-python-headless
+scikit-image
+tifffile
+matplotlib
+Pillow

@@ -24,6 +24,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+          pip install --no-deps ./vendor/vessel_metrics
 
       - name: Compile bytecode (syntax check)
         run: python -B -m compileall -q src tests main.py config.py
