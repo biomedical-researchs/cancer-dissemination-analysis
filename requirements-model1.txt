@@ -8,7 +8,12 @@
 #   torch 2.4.1 - 2.7                -> monai==1.5.2
 # Every run records the exact versions in runs/<RUN_ID>/run.json.
 #
-# Local inference (CPU) example:  pip install -r requirements-model1.txt
+# Local inference (CPU, including macOS on Apple silicon or Intel):
+#   python3 -m venv .venv && source .venv/bin/activate
+#   pip install -r requirements.txt -r requirements-model1.txt
+# The default PyPI torch wheel for macOS is CPU (+MPS) only; Model 1 deployment uses the CPU
+# (MODEL1_DEVICE=cpu). MPS is not a validated device and is refused. On Linux without a GPU,
+# a smaller CPU-only wheel:  pip install torch --index-url https://download.pytorch.org/whl/cpu
 torch>=2.4.1
 monai>=1.5.2,<1.7
 numpy>=1.24,<3

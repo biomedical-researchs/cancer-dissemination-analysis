@@ -1,0 +1,31 @@
+{
+  "preferred_model": "V2",
+  "preferred_checkpoint": "/content/drive/MyDrive/zebrafish_dissemination/model1/runs/unet2d_model1_lateral_v1_v1.1-uncertain-pairs_s20261214_ft-v2/best.pt",
+  "preferred_checkpoint_sha256": "6ee00f337b5732053162206e860027526a8ff9cffd5b8520885a85bc58fb27c8",
+  "rule": "V2 preferred iff model-level val fg Dice(V2) > fg Dice(V1) + 0.0 (fp32 inference adapter, identical validation images)",
+  "val_fg_dice": {
+    "V1": 0.9269883012954211,
+    "V2": 0.9281819302634097
+  },
+  "val_dice_yolk": {
+    "V1": 0.8894269286732502,
+    "V2": 0.8917499360357997
+  },
+  "paired_fg_dice": {
+    "mean_diff": 0.0011936289679886204,
+    "ci_low": -0.00028255754057998877,
+    "ci_high": 0.0030076899810055255,
+    "n_better": 60,
+    "n_worse": 51,
+    "sign_test_p": 0.44780613214374804
+  },
+  "paired_dice_yolk": {
+    "mean_diff": 0.002323007362549557,
+    "ci_low": -0.000326577506504068,
+    "ci_high": 0.005699794604905774,
+    "n_better": 63,
+    "n_worse": 48,
+    "sign_test_p": 0.1836571719017748
+  },
+  "caveat": "validation split used for V2 epoch selection and for this comparison (optimistic for V2); internal validation only"
+}
