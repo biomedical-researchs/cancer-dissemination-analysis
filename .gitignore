@@ -21,3 +21,7 @@ desktop.ini
 data/test_results/*
 !data/test_results/.gitkeep
 outputs/
+
+# --- Model weights (stored on Google Drive, never in git) ---
+*.pt
+*.pt.tmp
