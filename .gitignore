@@ -34,3 +34,6 @@ models/**/parity/
 models/**/*.tmp
 # Source archives exported for Colab (model1_src_<rev>.tar.gz)
 model1_src_*.tar.gz
+
+# Local demonstration outputs (contain dataset images)
+demo_output/

@@ -34,3 +34,7 @@ MODEL1_PAD_DIVISOR = 16
 # Validated input domain (strict): 8-bit lateral brightfield images, H x W = 190 x 1024
 MODEL1_INPUT_HEIGHT = 190
 MODEL1_INPUT_WIDTH = 1024
+
+# --- Dissemination analysis -------------------------------------------------
+# Verified pixel size in micrometres per pixel; None = report pixels only.
+DISSEMINATION_PIXEL_SIZE_UM = None
