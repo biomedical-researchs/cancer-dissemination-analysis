@@ -52,6 +52,17 @@ class CheckpointManager:
         return torch.load(p, map_location=map_location, weights_only=True) if os.path.isfile(p) else None
 
     @staticmethod
+    def load_weights_file(path: str, map_location: str = "cpu") -> dict:
+        """Load a ``best.pt`` from any (e.g. another run's) directory with ``weights_only=True``.
+
+        Unlike the constructor, this never creates directories, so it is safe to point it at a
+        protected run directory that must stay untouched.
+        """
+        if not os.path.isfile(path):
+            raise FileNotFoundError(path)
+        return torch.load(path, map_location=map_location, weights_only=True)
+
+    @staticmethod
     def capture_rng_state() -> dict:
         state = {"python": random.getstate(), "numpy": np.random.get_state(), "torch": torch.get_rng_state()}
         if torch.cuda.is_available():

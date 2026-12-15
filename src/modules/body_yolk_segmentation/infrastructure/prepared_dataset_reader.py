@@ -66,7 +66,7 @@ class PreparedDatasetReader:
                 for r in self.read_csv(path)]
 
     def load_samples(self, rows: Iterable[Dict[str, str]], verify_checksums: bool = True) -> List[dict]:
-        """Load image / mask PNGs into memory as (1, H, W) uint8 arrays (MONAI channel-first)."""
+        """Load image / mask PNGs into memory as writable (1, H, W) uint8 arrays (MONAI channel-first)."""
         out = []
         for r in rows:
             img_path, mask_path = os.path.join(self.root, r["image"]), os.path.join(self.root, r["mask"])
@@ -75,12 +75,14 @@ class PreparedDatasetReader:
                     raise BodyYolkSegmentationError(f"image checksum mismatch: {r['stem']}")
                 if self.sha256_file(mask_path) != r["mask_sha256"]:
                     raise BodyYolkSegmentationError(f"mask checksum mismatch: {r['stem']}")
+            # np.array (not np.asarray) copies the pixels: arrays exported by Pillow are read-only, and
+            # torch.as_tensor in the MONAI transforms warns "The given NumPy array is not writable".
             with Image.open(img_path) as im:
                 if im.mode != "L":
                     raise BodyYolkSegmentationError(f"image is not 8-bit grayscale: {r['stem']} ({im.mode})")
-                image = np.asarray(im, dtype=np.uint8)
+                image = np.array(im, dtype=np.uint8)
             with Image.open(mask_path) as im:
-                mask = np.asarray(im, dtype=np.uint8)
+                mask = np.array(im, dtype=np.uint8)
             h, w = int(r["height"]), int(r["width"])
             if image.shape != (h, w) or mask.shape != (h, w):
                 raise BodyYolkSegmentationError(f"shape mismatch for {r['stem']}: {image.shape} {mask.shape} vs {(h, w)}")

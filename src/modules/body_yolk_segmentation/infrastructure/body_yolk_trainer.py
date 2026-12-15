@@ -1,4 +1,4 @@
-"""Training / validation loop with AMP, best-checkpoint selection, early stopping and resume."""
+"""Training / validation loop with AMP, best-checkpoint selection, early stopping, LR scheduling and resume."""
 
 from __future__ import annotations
 
@@ -25,12 +25,19 @@ class BodyYolkTrainer:
 
     Only the training and validation loaders are ever passed in: the test split
     has no role in training, checkpoint selection or early stopping.
+
+    ``scheduler`` (optional) must be a ``ReduceLROnPlateau`` in mode ``max``: it is
+    stepped once per epoch with the validation foreground Dice (the selection
+    metric), and its state is part of ``latest.pt`` so a resumed run continues
+    with the same learning rate and plateau counters. Without a scheduler the
+    behaviour (and the checkpoint layout) is that of the original training run.
     """
 
     def __init__(self, model: torch.nn.Module, loss_fn: torch.nn.Module, optimizer: torch.optim.Optimizer,
-                 config: TrainingConfig, device: torch.device) -> None:
+                 config: TrainingConfig, device: torch.device,
+                 scheduler: Optional[torch.optim.lr_scheduler.ReduceLROnPlateau] = None) -> None:
         self.model, self.loss_fn, self.optimizer = model.to(device), loss_fn, optimizer
-        self.config, self.device = config, device
+        self.config, self.device, self.scheduler = config, device, scheduler
         self.amp = bool(config.use_amp and device.type == "cuda")
         self.scaler = torch.amp.GradScaler("cuda", enabled=self.amp)
         self.metrics = SegmentationMetricsCalculator(config.pad_divisor)
@@ -86,19 +93,31 @@ class BodyYolkTrainer:
         summary[f"{prefix}loss"] = losses / max(n, 1)
         return summary, rows
 
+    def current_lr(self) -> float:
+        return float(self.optimizer.param_groups[0]["lr"])
+
     def state_dict(self, epoch: int, early: EarlyStoppingState, history: List[dict], extra: dict) -> dict:
-        return {"epoch": epoch, "model": self.model.state_dict(), "optimizer": self.optimizer.state_dict(),
-                "scaler": self.scaler.state_dict(), "early_stopping": early.to_dict(), "history": history,
-                "config": self.config.to_dict(), "config_fingerprint": self.config.fingerprint(),
-                "rng": CheckpointManager.capture_rng_state(), **extra}
+        state = {"epoch": epoch, "model": self.model.state_dict(), "optimizer": self.optimizer.state_dict(),
+                 "scaler": self.scaler.state_dict(), "early_stopping": early.to_dict(), "history": history,
+                 "config": self.config.to_dict(), "config_fingerprint": self.config.fingerprint(),
+                 "rng": CheckpointManager.capture_rng_state(), **extra}
+        if self.scheduler is not None:
+            state["scheduler"] = self.scheduler.state_dict()
+        return state
 
     def load_state_dict(self, state: dict) -> Tuple[int, EarlyStoppingState, List[dict]]:
         if state["config_fingerprint"] != self.config.fingerprint():
             raise BodyYolkSegmentationError("checkpoint was created with a different TrainingConfig; "
                                             "use a new RUN_ID instead of resuming")
+        has_sched = state.get("scheduler") is not None
+        if has_sched != (self.scheduler is not None):
+            raise BodyYolkSegmentationError("checkpoint and trainer disagree on the LR scheduler "
+                                            f"(checkpoint: {has_sched}, trainer: {self.scheduler is not None})")
         self.model.load_state_dict(state["model"])
         self.optimizer.load_state_dict(state["optimizer"])
         self.scaler.load_state_dict(state["scaler"])
+        if self.scheduler is not None:
+            self.scheduler.load_state_dict(state["scheduler"])
         CheckpointManager.restore_rng_state(state["rng"])
         return int(state["epoch"]), EarlyStoppingState.from_dict(state["early_stopping"]), list(state["history"])
 
@@ -126,8 +145,11 @@ class BodyYolkTrainer:
             if math.isnan(row["val_fg_dice"]):
                 raise BodyYolkSegmentationError(f"validation foreground Dice undefined at epoch {epoch}")
             improved = early.update(row["val_fg_dice"], epoch)
-            row.update({"lr": self.optimizer.param_groups[0]["lr"], "seconds": time.time() - t0,
+            row.update({"lr": self.current_lr(), "seconds": time.time() - t0,   # LR used in this epoch
                         "improved": improved, "best_val_fg_dice": early.best_value, "best_epoch": early.best_epoch})
+            if self.scheduler is not None:
+                self.scheduler.step(row["val_fg_dice"])
+                row["lr_next"] = self.current_lr()
             history.append(row)
             if improved:
                 checkpoints.save_best({"epoch": epoch, "model": self.model.state_dict(), "config": c.to_dict(),
