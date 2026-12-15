@@ -27,3 +27,19 @@ repomix-output*.xml
 *.zip
 *.egg-info/
 build/
+
+# --- Model weights (stored on Google Drive, never in git) ---
+*.pt
+*.pt.tmp
+*.pth
+*.ckpt
+*.safetensors
+# Local deployed-model directories: only the small metadata JSONs and README may be tracked
+models/**/*.npz
+models/**/parity/
+models/**/*.tmp
+# Source archives exported for Colab (model1_src_<rev>.tar.gz)
+model1_src_*.tar.gz
+
+# Local demonstration outputs (contain dataset images)
+demo_output/
