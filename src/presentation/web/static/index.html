@@ -250,6 +250,9 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;bac
 .table.nohover tbody tr{cursor:default}
 .table.nohover tbody tr:hover td{background:transparent}
 .map-row label small{font-weight:400}
+.pgroup{font-size:11px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:16px 0 4px;display:flex;gap:8px;align-items:baseline}
+.pgroup:first-of-type{margin-top:0}
+.pgroup span{text-transform:none;letter-spacing:0;color:var(--faint);font-weight:400}
 .links{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:14px;font-size:12.5px}
 .links a{color:var(--ink);text-underline-offset:3px}
 .links .faint{margin-left:auto;font-size:11px}
@@ -381,8 +384,8 @@ const S = {
   map: {bf:0, vessel:1, tumor:2},
   layers: {bf:true, vessel:true, tumor:true, body:true, roi:true, foci:true, dist:true, vroi:false, vmask:false, skel:true, pts:true, contact:true},
   opacity: 85, zoom: 1, panX: 0, panY: 0,
-  roiPct: 8, cellThr: 10, minFoci: 6, vroiPct: 25, contactPx: 2, clip: true,
-  borderPx: 2, angleDeg: 60, sproutDist: 60,      // damarlanma hattının parametreleri (AnalysisConfigDTO)
+  roiPct: 8, cellThr: 10, minFoci: 6,             // yayılım (tarayıcı önizlemesi)
+  vroiPct: 25, contactPx: 2, angleDeg: 60, sproutDist: 60,   // damarlanma (AnalysisConfigDTO varsayılanları)
   px: "", pxInput: "", pxErr: "",
   sort: {key:"at", dir:-1},   // Toplu Sonuçlar sıralaması
   result: null,              // son "Analizi çalıştır" çıktısı
@@ -403,7 +406,7 @@ const isAssay = () => ["paired","dissemination","angiogenesis"].includes(S.view)
 
 /* girdi imzası: bunlardan biri değişirse eski sonuç geçersiz olur */
 const needs = () => ({ang: S.view !== "dissemination", dis: S.view !== "angiogenesis"});
-const inputSig = () => JSON.stringify([S.sampleId, S.map, S.roiPct, S.cellThr, S.minFoci, S.vroiPct, S.contactPx, S.clip, S.px, S.borderPx, S.angleDeg, S.sproutDist, ENGINE.python, needs()]);
+const inputSig = () => JSON.stringify([S.sampleId, S.map, S.roiPct, S.cellThr, S.minFoci, S.vroiPct, S.contactPx, S.px, S.angleDeg, S.sproutDist, ENGINE.python, needs()]);
 const resultFresh = () => !!(S.result && !S.pxErr && S.result.sig === inputSig());
 
 function issues(){
@@ -417,6 +420,7 @@ function issues(){
   for (const ch in used) if (used[ch].length > 1)
     out.push({k: used[ch], conflict:true, msg:`Kanal ${ch} hem ${used[ch].map(k=>ROW_META[k].label).join(" hem ")} için seçili. Her kanal tek satırda kullanılabilir.`});
   if (S.pxErr) out.push({k:"px", msg:S.pxErr});
+  if (S.view === "angiogenesis" && !ENGINE.python) out.push({k:"engine", msg:"Damarlanma analizi Python motoru gerektirir: venv/bin/python -m src.presentation.web"});
   return out;
 }
 
@@ -436,18 +440,19 @@ function pixels(im, w, h){
 }
 function fitSize(iw, ih){ const s = Math.min(1, 1200 / Math.max(iw, ih)); return [Math.round(iw*s), Math.round(ih*s)]; }
 
-async function loadPlanes(s){
+async function loadPlanes(s, full = false){
+  const size = (iw, ih) => full ? [iw, ih] : fitSize(iw, ih);
   if (s.composite){
     const im = await loadImage(s.composite);
-    const [w, h] = fitSize(im.naturalWidth, im.naturalHeight), d = pixels(im, w, h), N = w*h;
+    const [w, h] = size(im.naturalWidth, im.naturalHeight), d = pixels(im, w, h), N = w*h;
     const p0 = new Uint8ClampedArray(N), p1 = new Uint8ClampedArray(N), p2 = new Uint8ClampedArray(N);
     for (let i=0, q=0; i<N; i++, q+=4){ p0[i] = d[q]+d[q+1]+d[q+2]; p1[i] = d[q+1]; p2[i] = d[q]; }
-    return {w, h, kind:"composite", planes:[p0, p1, p2], names:["gri", "yeşil", "kırmızı"]};
+    return {w, h, nativeW: im.naturalWidth, kind:"composite", planes:[p0, p1, p2], names:["gri", "yeşil", "kırmızı"]};
   }
   const ims = await Promise.all(s.channels.map(loadImage));
-  const [w, h] = fitSize(ims[0].naturalWidth, ims[0].naturalHeight), N = w*h;
+  const [w, h] = size(ims[0].naturalWidth, ims[0].naturalHeight), N = w*h;
   const planes = ims.map(im => { const d = pixels(im, w, h), p = new Uint8ClampedArray(N); for (let i=0, q=0; i<N; i++, q+=4) p[i] = Math.max(d[q], d[q+1], d[q+2]); return p; });
-  return {w, h, kind:"channels", planes, names: s.channelNames || s.channels.map((_, i) => `dosya ${i+1}`)};
+  return {w, h, nativeW: ims[0].naturalWidth, kind:"channels", planes, names: s.channelNames || s.channels.map((_, i) => `dosya ${i+1}`)};
 }
 function defaultMap(n){ return n >= 3 ? {bf:0, vessel:1, tumor:2} : n === 2 ? {bf:0, vessel:null, tumor:1} : {bf:0, vessel:null, tumor:null}; }
 
@@ -488,34 +493,6 @@ function components(mask, w, h){
   }
   return {lab, comps};
 }
-function dilate(mask, w, h, r){
-  if (r <= 0) return mask.slice();
-  const a = new Uint8Array(w*h), b = new Uint8Array(w*h);
-  for (let y=0;y<h;y++){ let last=-1e9; for (let x=0;x<w;x++){ if (mask[y*w+x]) last=x; if (x-last<=r) a[y*w+x]=1; } last=1e9; for (let x=w-1;x>=0;x--){ if (mask[y*w+x]) last=x; if (last-x<=r) a[y*w+x]=1; } }
-  for (let x=0;x<w;x++){ let last=-1e9; for (let y=0;y<h;y++){ if (a[y*w+x]) last=y; if (y-last<=r) b[y*w+x]=1; } last=1e9; for (let y=h-1;y>=0;y--){ if (a[y*w+x]) last=y; if (last-y<=r) b[y*w+x]=1; } }
-  return b;
-}
-function thin(mask, w, h){
-  // Zhang–Suen iskeletleştirme
-  const m = mask.slice(); let changed = true; const del = [];
-  const P = (x,y) => (x<0||y<0||x>=w||y>=h) ? 0 : m[y*w+x];
-  while (changed){
-    changed = false;
-    for (let pass=0; pass<2; pass++){
-      del.length = 0;
-      for (let y=1;y<h-1;y++) for (let x=1;x<w-1;x++){
-        if (!m[y*w+x]) continue;
-        const p2=P(x,y-1),p3=P(x+1,y-1),p4=P(x+1,y),p5=P(x+1,y+1),p6=P(x,y+1),p7=P(x-1,y+1),p8=P(x-1,y),p9=P(x-1,y-1);
-        const B = p2+p3+p4+p5+p6+p7+p8+p9; if (B<2||B>6) continue;
-        const A = (!p2&&p3)+(!p3&&p4)+(!p4&&p5)+(!p5&&p6)+(!p6&&p7)+(!p7&&p8)+(!p8&&p9)+(!p9&&p2); if (A!==1) continue;
-        if (pass===0 ? (p2*p4*p6===0 && p4*p6*p8===0) : (p2*p4*p8===0 && p2*p6*p8===0)) del.push(y*w+x);
-      }
-      if (del.length){ changed = true; for (const k of del) m[k]=0; }
-    }
-  }
-  return m;
-}
-
 function analyse(){
   const {w, h, planes} = S.img, N = w*h, m = S.map;
   const T = m.tumor  != null ? planes[m.tumor]  : null;
@@ -580,27 +557,8 @@ function analyse(){
     maxBL: foci.length && primary ? Math.max(...foci.map(f=>Math.abs(f.x-primary.x)))/L : 0, found: !!primary,
   } : null;
 
-  // damar
-  let ang = null, vroi = null;
-  if (V){
-    const vm = new Uint8Array(N), st = stats(V, body), thr = Math.min(200, Math.max(45, st.mean + 2.5*st.std));
-    for (let i=0;i<N;i++) if ((!S.clip || body[i]) && V[i] > thr && (!T || V[i] > T[i] + 18)) vm[i] = 1;
-    // ROI: tümör çevresi (yoksa gövdenin tamamı)
-    let r0=0, r1=h-1, c0=x0, c1=x1;
-    if (primary){ const vr = rx*(1+S.vroiPct/100) + 20; c0=Math.max(0,(primary.x-vr)|0); c1=Math.min(w-1,(primary.x+vr)|0); r0=Math.max(0,(primary.y-vr*0.75)|0); r1=Math.min(h-1,(primary.y+vr*0.75)|0); }
-    vroi = {x:c0, y:r0, w:c1-c0, h:r1-r0};
-    let aIn=0, vIn=0; const roiMask = new Uint8Array(N);
-    for (let y=r0;y<=r1;y++) for (let x=c0;x<=c1;x++){ const k=y*w+x; if (S.clip && !body[k]) continue; roiMask[k]=1; aIn++; if (vm[k]) vIn++; }
-    const roiV = new Uint8Array(N); for (let i=0;i<N;i++) roiV[i] = vm[i] & roiMask[i];
-    const sk = thin(roiV, w, h);
-    let len=0, branch=0, ends=0;
-    for (let y=1;y<h-1;y++) for (let x=1;x<w-1;x++){ const k=y*w+x; if (!sk[k]) continue;
-      const o = sk[k-1]+sk[k+1]+sk[k-w]+sk[k+w], dg = sk[k-w-1]+sk[k-w+1]+sk[k+w-1]+sk[k+w+1];
-      len += (o + Math.SQRT2*dg)/2; const nb = o+dg; if (nb===1) ends++; if (nb>=3) branch++; }
-    let contact = 0;
-    if (primary){ const dm = dilate(tumorMask, w, h, S.contactPx); for (let i=0;i<N;i++) if (vm[i] && dm[i]) contact++; }
-    ang = { density: aIn ? vIn/aIn : 0, length: len*scale, branch, ends, contact: primary && tumorArea ? contact/tumorArea : null, healthy: !T, vesselArea: vIn*scale*scale };
-  }
+  // Damarlanma tarayıcıda tahmin edilmez: yalnızca Python hattı (Model 1 + Sato + vessel_metrics).
+  const ang = null, vroi = null;
   return {
     sig: inputSig(), at: new Date(), sampleId: S.sampleId, unit, scale,
     dis, ang, overlay: {T:sm(top), B:sm(bot), x0, x1, L, primary, rx, foci, vroi},
@@ -611,11 +569,12 @@ function analyse(){
    Python motoru: damarlanma (POST /api/angiogenesis/analyze)
    ========================================================= */
 // tam çözünürlük pikseli / ekrandaki piksel (görüntü 1200 px'e küçültülerek gösterilir)
-const nativeScale = () => { const sm = sample(); return (sm.width && S.img) ? sm.width / S.img.w : 1; };
+const nativeScale = () => { const nw = sample().width || S.img?.nativeW; return (nw && S.img) ? nw / S.img.w : 1; };
 const pxNative = () => S.px ? +(parseFloat(S.px) / nativeScale()).toFixed(6) : null;
 
-function planesToPngs(){
-  const {w, h, planes} = S.img, c = document.createElement("canvas"); c.width = w; c.height = h;
+async function planesToPngs(){
+  // analiz için tam çözünürlük (ekrandaki görüntü 1200 px'e küçültülmüş olabilir)
+  const {w, h, planes} = await loadPlanes(sample(), true), c = document.createElement("canvas"); c.width = w; c.height = h;
   const x = c.getContext("2d");
   return planes.map(p => { const id = x.createImageData(w, h); for (let i=0,q=0;i<p.length;i++,q+=4){ const v = Math.min(255, p[i]); id.data[q]=id.data[q+1]=id.data[q+2]=v; id.data[q+3]=255; } x.putImageData(id, 0, 0); return c.toDataURL("image/png"); });
 }
@@ -650,12 +609,13 @@ async function analyseAngioServer(){
   const payload = {
     channels: {brightfield: S.map.bf, vasculature: S.map.vessel, tumor: S.map.tumor},
     config: {
-      yolk_expansion_ratio: S.vroiPct/100, clip_roi_to_body: S.clip, pixel_size_um: pxNative(),
-      border_exclusion_px: S.borderPx, tumor_direction_angle_deg: S.angleDeg,
+      // ROI her zaman gövdeyle kırpılır ve kenardaki kesik damar uçları sayılmaz (hattın doğrulanmış varsayılanları)
+      yolk_expansion_ratio: S.vroiPct/100, clip_roi_to_body: true, pixel_size_um: pxNative(),
+      border_exclusion_px: 2, tumor_direction_angle_deg: S.angleDeg,
       max_tumor_sprout_distance_px: S.sproutDist, contact_margin_px: S.contactPx,
     },
   };
-  if (sm.user) payload.upload = {id: sm.id, channels: planesToPngs()};
+  if (sm.user) payload.upload = {id: sm.id, channels: await planesToPngs()};
   else payload.sample_id = sm.id;
   const res = await fetch("/api/angiogenesis/analyze", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload)});
   const j = await res.json().catch(() => ({}));
@@ -724,7 +684,6 @@ function paintOverlay(){
     for (let x=O.x1; x>=O.x0; x-=4) if (!isNaN(O.B[x])) dn += `L${x},${O.B[x].toFixed(1)} `;
     if (up) s += `<path d="${up}${dn}Z" fill="none" stroke="#38BDF8" stroke-width="1.4" stroke-dasharray="5 4" opacity=".85" vector-effect="non-scaling-stroke"/>`;
   }
-  if (L.vroi && O.vroi && S.view !== "dissemination" && !srv) s += `<rect x="${O.vroi.x}" y="${O.vroi.y}" width="${O.vroi.w}" height="${O.vroi.h}" rx="10" fill="rgba(16,185,129,.06)" stroke="#10B981" stroke-width="1.2" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>`;
   const P = O.primary;
   if (P){
     if (L.roi && S.view !== "angiogenesis"){
@@ -816,7 +775,7 @@ function viewerHtml(){
     V!=="angiogenesis" ? layerChip("roi","var(--roi)","Birincil bölge") : "",
     V!=="angiogenesis" ? layerChip("foci","#FCA5A5","Yayılan odaklar") : "",
     V!=="angiogenesis" ? layerChip("dist","#CBD5E1","Mesafe") : "",
-    V!=="dissemination" ? layerChip("vroi","var(--vessel)","Damar ROI") : "",
+    py ? layerChip("vroi","var(--vessel)","İnceleme bölgesi (ROI)") : "",
     py ? layerChip("vmask","#10B981","Damar maskesi") : "",
     py ? layerChip("skel","#FFFFFF","İskelet") : "",
     py ? layerChip("pts","#E879F9","Dallanma / filiz uçları") : "",
@@ -878,23 +837,18 @@ function angioMetrics(){
   const src = !R ? (ENGINE.python ? "Python hattı hazır · Model 1 + Sato + vessel_metrics" : "analiz bekleniyor")
     : A?.server ? `Python hattı · Model 1 + Sato + vessel_metrics · ${f1(A.elapsed)} sn · ${when}` : `tarayıcı önizlemesi · ${when}`;
   const head = `<div class="section-label">Yeni damarlanma <span class="src">${src}</span></div>`;
+  if (!ENGINE.python) return head + `<div class="note">${ICON.warn}<span>Damarlanma metrikleri yalnızca Python hattıyla (Model 1 + Sato + vessel_metrics) hesaplanır; tarayıcıda yaklaşık değer gösterilmez. Başlatmak için depo klasöründe: <span class="num">venv/bin/python -m src.presentation.web</span></span></div>`;
   if (R && !A) return head + `<div class="note plain">${iconInfo()}<span>Damar kanalı “Yok” seçili olduğu için damarlanma metrikleri hesaplanmadı.</span></div>`;
   if (!A) return head + `<div class="metrics">
-      ${metric("Damar yoğunluğu","—","%","Damar alanı / inceleme bölgesi")}
-      ${metric("Toplam damar uzunluğu","—",u,"İskelet üzerinden")}
-      ${metric("Filiz uçları / dallanma","—","","İskeletteki uç ve çatal noktaları")}
-      ${metric("Tümör–damar teması","—","%","Temas eden damar alanı / tümör alanı")}</div>`;
-  if (A.server) return head + `<div class="metrics">
-    ${metric("Damar yoğunluğu", pct(A.density), "%", `Karın ROI içinde (karın +%${S.vroiPct}) · ${f0(A.areas?.roi)} px ROI`, {bar:A.density*2, barColor:"var(--vessel)", tip:"Damar alanı / ROI alanı. ROI: Model 1 karın maskesi, eşdeğer yarıçapının belirlenen oranı kadar genişletilir."})}
-    ${metric("Toplam damar uzunluğu", f0(A.length), A.lengthUnit, A.lengthUnit === "µm" ? `${f0(A.metricsRaw.total_vessel_length_px)} px iskelet` : "ROI içindeki damar iskeleti", {tip:"ROI içindeki 1 piksel genişliğindeki damar merkez hattının toplam uzunluğu"})}
-    ${metric("Filiz uçları / dallanma", `${f0(A.ends)}<span class="muted" style="font-size:20px"> / </span>${f0(A.branch)}`, "", A.toTumor == null ? "Tümör yok; yönelim hesaplanmaz" : `Tümöre yönelen filiz: <b style="color:var(--ink-2)">${A.toTumor}</b>`, {tip:"Serbest damar uçları (ROI kenarına değenler hariç) / damar çatal noktaları"})}
-    ${metric("Tümör–damar teması", A.contact==null?"—":pct(A.contact), "%", A.contact==null ? (A.healthy ? "Tümör kanalı yok" : "ROI içinde tümör yok") : `Temas payı ${S.contactPx} px · ${f0(A.areas?.tumor_roi)} px tümör`, {bar:A.contact, barColor:"var(--tumor)", tip:"ROI içindeki tümör alanının, damara değen ya da temas payı içinde kalan kısmı"})}
-  </div>`;
+      ${metric("1 · Damar yoğunluğu","—","%","Damar alanı / inceleme bölgesi alanı")}
+      ${metric("2 · Toplam damar uzunluğu","—",S.px?"µm":"px","Damar iskeletinin toplam uzunluğu")}
+      ${metric("3 · Dallanma / tümöre yönelen filiz","—","","Çatal noktası ve tümöre uzanan yeni uçlar")}
+      ${metric("4 · Tümör–damar teması","—","%","Damara değen tümör alanı / tümör alanı")}</div>`;
   return head + `<div class="metrics">
-    ${metric("Damar yoğunluğu", pct(A.density), "%", A.healthy ? "İnceleme bölgesi: tüm gövde (tümör yok)" : "Tümör çevresi ROI içinde", {bar:A.density*3, barColor:"var(--vessel)"})}
-    ${metric("Toplam damar uzunluğu", f0(A.length), u, "ROI içindeki damar iskeleti")}
-    ${metric("Filiz uçları / dallanma", `${f0(A.ends)}<span class="muted" style="font-size:20px"> / </span>${f0(A.branch)}`, "", "Uç nokta / çatal noktası")}
-    ${metric("Tümör–damar teması", A.contact==null?"—":pct(A.contact), "%", A.contact==null ? "Tümör yok; temas hesaplanmaz" : `Temas payı ${S.contactPx} px`, {bar:A.contact, barColor:"var(--tumor)"})}
+    ${metric("1 · Damar yoğunluğu", pct(A.density), "%", `İnceleme bölgesi: karın +%${S.vroiPct} · ${f0(A.areas?.roi)} px`, {bar:A.density*2, barColor:"var(--vessel)", tip:"Damar alanı / inceleme bölgesi (ROI) alanı. ROI: Model 1 karın maskesi, eşdeğer yarıçapının belirlenen oranı kadar genişletilip gövdeyle kırpılır."})}
+    ${metric("2 · Toplam damar uzunluğu", f0(A.length), A.lengthUnit, A.lengthUnit === "µm" ? `${f0(A.metricsRaw.total_vessel_length_px)} px iskelet` : "Kalibrasyon yok; piksel cinsinden", {tip:"ROI içindeki 1 piksel genişliğindeki damar merkez hattının toplam uzunluğu. İnce yeni damarları yoğunluktan daha iyi yakalar."})}
+    ${metric("3 · Dallanma / tümöre yönelen filiz", `${f0(A.branch)}<span class="muted" style="font-size:20px"> / </span>${A.toTumor == null ? "—" : f0(A.toTumor)}`, "", A.toTumor == null ? `Tümör yok · ${f0(A.ends)} serbest damar ucu` : `ROI’deki tüm serbest damar ucu: ${f0(A.ends)}`, {tip:"Dallanma: ROI’deki damar çatal noktası sayısı. Tümöre yönelen filiz: ucu tümöre belirlenen mesafe ve açı içinde bakan yeni damar uçları."})}
+    ${metric("4 · Tümör–damar teması", A.contact==null?"—":pct(A.contact), "%", A.contact==null ? (A.healthy ? "Tümör kanalı yok" : "ROI içinde tümör yok") : `${f0(A.areas?.tumor_roi)} px tümör · temas payı ${S.contactPx} px`, {bar:A.contact, barColor:"var(--tumor)", tip:"ROI içindeki tümör alanının, bir damara değen ya da temas payı içinde kalan kısmı / ROI içindeki tümör alanı."})}
   </div>`;
 }
 function metricsHtml(){
@@ -925,24 +879,21 @@ function assayPanel(){
       <div class="param-head"><span>${label}</span><span class="num" id="v_${key}">${fmt(S[key])}</span></div>
       <input type="range" min="${min}" max="${max}" step="${step}" value="${S[key]}" oninput="setParam('${key}', +this.value, this)">
       ${help?`<p>${help}</p>`:""}</div>`;
+  const disParams = sl("Birincil bölge yarıçapı","roiPct",3,20,1,v=>`%${v} boy`,"Bu mesafenin ötesindeki hücreler ‘yayılmış’ sayılır. Varsayılan %8.")
+    + sl("Pozitif yayılım eşiği","cellThr",1,40,1,v=>`${v} hücre`,"Makaledeki karar: 10 veya fazlası = yayılım var.")
+    + sl("Min. odak alanı","minFoci",3,30,1,v=>`${v} px`,"Daha küçük noktalar gürültü sayılır.");
+  const noTumor = S.map.tumor == null;
+  const angParams = !ENGINE.python
+    ? `<p class="hint" style="margin:0">Python motoru kapalı; damarlanma parametreleri motor çalışınca görünür.</p>`
+    : sl("Karın ROI genişletme","vroiPct",0,100,5,v=>`+${v}%`,"İnceleme bölgesi: Model 1 karın maskesi, eşdeğer yarıçapının bu oranı kadar genişletilir ve gövdeyle kırpılır. Yoğunluk, uzunluk ve dallanma bu bölgede ölçülür. Varsayılan %25.")
+      + sl("Temas payı","contactPx",0,10,1,v=>`${v} px`,"Tümör pikseli damara bu mesafede ya da daha yakınsa ‘temas’ sayılır. Varsayılan 2 px.")
+      + (noTumor ? `<p class="hint">Tümör kanalı “Yok”: sağlıklı kontrol modu. Temas ve tümöre yönelen filiz hesaplanmaz.</p>`
+        : sl("Tümöre yönelen filiz: açı","angleDeg",10,180,5,v=>`≤ ${v}°`,"Filiz ucunun büyüme yönü tümöre bu açı içinde bakmalı. Varsayılan 60°.")
+        + sl("Tümöre yönelen filiz: mesafe","sproutDist",10,200,5,v=>`≤ ${v} px`,"Filiz ucu tümöre en fazla bu kadar uzak olmalı. Varsayılan 60 px."));
   let params = "";
-  params += sl("Birincil bölge yarıçapı","roiPct",3,20,1,v=>`%${v} boy`, V!=="angiogenesis" ? "Bu mesafenin ötesindeki hücreler ‘yayılmış’ sayılır. Varsayılan %8." : "");
-  if (V !== "angiogenesis"){
-    params += sl("Pozitif yayılım eşiği","cellThr",1,40,1,v=>`${v} hücre`,"Makaledeki karar: 10 veya fazlası = yayılım var.");
-    params += sl("Min. odak alanı","minFoci",3,30,1,v=>`${v} px`,"Daha küçük noktalar gürültü sayılır.");
-  }
-  if (V !== "dissemination" && ENGINE.python){
-    params += sl("Karın ROI genişletme","vroiPct",0,100,5,v=>`+${v}%`,"Model 1 karın maskesi, eşdeğer yarıçapının bu oranı kadar dışa büyütülür. Varsayılan %25.");
-    params += sl("Temas payı","contactPx",0,10,1,v=>`${v} px`,"Tümörün damara bu mesafede olması temas sayılır. Varsayılan 2 px.");
-    params += sl("Kenar dışlama","borderPx",0,10,1,v=>`${v} px`,"ROI kenarına bu kadar yakın damar uçları kesik damar sayılır, filiz sayılmaz.");
-    params += sl("Filiz yönü açısı","angleDeg",10,180,5,v=>`≤ ${v}°`,"Filiz ucu tümöre bu açı içinde bakıyorsa ‘tümöre yönelen’ sayılır.");
-    params += sl("Filiz–tümör mesafesi","sproutDist",10,200,5,v=>`≤ ${v} px`,"Tümöre bundan uzak filiz uçları yönelim sayımına girmez.");
-    params += `<div class="switch-row"><span>ROI’yi gövdeyle kırp</span><button class="switch ${S.clip?"on":""}" onclick="S.clip=!S.clip;this.classList.toggle('on');changed()" aria-label="ROI kırpma"></button></div>`;
-  } else if (V !== "dissemination"){
-    params += sl("Damar ROI genişletme","vroiPct",0,80,5,v=>`+${v}%`,"Tümör bölgesi bu oranda dışa büyütülerek inceleme alanı oluşur.");
-    params += sl("Temas payı","contactPx",0,10,1,v=>`${v} px`);
-    params += `<div class="switch-row"><span>ROI’yi gövdeyle kırp</span><button class="switch ${S.clip?"on":""}" onclick="S.clip=!S.clip;this.classList.toggle('on');changed()" aria-label="ROI kırpma"></button></div>`;
-  }
+  if (V === "dissemination") params = disParams;
+  else if (V === "angiogenesis") params = angParams;
+  else params = `<div class="pgroup">Damarlanma <span>Python hattı</span></div>${angParams}<div class="pgroup">Yayılım <span>tarayıcı önizlemesi</span></div>${disParams}`;
   const A = R?.ang, D = R?.dis;
   const srv = A?.server;
   const qc = R ? `<ul class="checks">
@@ -968,7 +919,7 @@ function assayPanel(){
       </div>
     </div>
     <div class="card">
-      <h3>${V==="paired"?"Ortak deney parametreleri":V==="dissemination"?"Yayılım parametreleri":"Damarlanma parametreleri"}</h3>
+      <h3>${V==="paired"?"Deney parametreleri":V==="dissemination"?"Yayılım parametreleri":"Damarlanma parametreleri"}</h3>
       ${params}
     </div>
     <div class="card">
@@ -1162,7 +1113,7 @@ function changed(){ refresh(); }
 function setParam(key, val, el){
   S[key] = val; fillRange(el);
   const lab = document.getElementById("v_"+key);
-  const fmt = {roiPct:v=>`%${v} boy`, cellThr:v=>`${v} hücre`, minFoci:v=>`${v} px`, vroiPct:v=>`+${v}%`, contactPx:v=>`${v} px`, borderPx:v=>`${v} px`, angleDeg:v=>`≤ ${v}°`, sproutDist:v=>`≤ ${v} px`}[key];
+  const fmt = {roiPct:v=>`%${v} boy`, cellThr:v=>`${v} hücre`, minFoci:v=>`${v} px`, vroiPct:v=>`+${v}%`, contactPx:v=>`${v} px`, angleDeg:v=>`≤ ${v}°`, sproutDist:v=>`≤ ${v} px`}[key];
   if (lab) lab.textContent = fmt(val);
   clearTimeout(setParam.t); setParam.t = setTimeout(changed, 40);
 }
@@ -1201,6 +1152,7 @@ async function runAnalysis(){
     const result = analyse();                       // yayılım önizlemesi (tarayıcı)
     if (!needs().dis) result.dis = null;            // her ekran yalnızca kendi modülünü gösterir
     if (!needs().ang) result.ang = null;
+    result.ang = null;
     if (useServer){
       result.ang = await analyseAngioServer();      // damarlanma: gerçek Python hattı
       const A = result.ang, sm = SAMPLES.find(x => x.id === sid);
@@ -1221,26 +1173,40 @@ function download(name, blob){ const a = document.createElement("a"); a.href = U
 const csvCell = v => v==null ? "" : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g,'""')}"` : v;
 function exportCsv(which){
   let rows;
-  if (which === "all") rows = ROWS;
-  else {
+  if (which === "all"){
+    if (!HISTORY.length) return toast("Henüz analiz yok");
+    rows = HISTORY.map(h => ({
+      time: h.at.toISOString(), sample_id: h.id, label: h.label, mode: h.healthy ? "healthy_control" : "tumor",
+      vessel_density: h.density, total_vessel_length: h.length, length_unit: h.lengthUnit, branch_point_count: h.branch,
+      sprout_endpoint_count: h.ends, tumor_directed_sprout_count: h.toTumor ?? "", tumor_vessel_contact_ratio: h.contact ?? "",
+      disseminated_foci_preview: h.dis ?? "",
+    }));
+  } else {
     if (!resultFresh()) return toast("Önce analizi çalıştırın");
-    const R = S.result, D = R.dis || {}, A = R.ang || {}, r4 = v => v==null ? "" : +(+v).toFixed(4);
+    const R = S.result, D = R.dis, A = R.ang, m = A?.metricsRaw;
+    // Tek balık kimliği satırında damarlanma (Python, tam hassasiyet) ve yayılım (önizleme) yan yana
     rows = [{
-      sample_id: R.sampleId, module: S.view, unit: R.unit, um_per_px: S.px || "",
+      fish_id: R.sampleId, module: S.view, um_per_px_display: S.px || "", um_per_px_native: pxNative() ?? "",
       ch_brightfield: S.map.bf ?? "none", ch_vessel: S.map.vessel ?? "none", ch_tumor: S.map.tumor ?? "none",
-      roi_pct: S.roiPct, cell_threshold: S.cellThr, min_focus_px: S.minFoci, vessel_roi_pct: S.vroiPct, contact_px: S.contactPx, clip_roi_to_body: S.clip,
-      dissemination_binary: R.dis ? (D.status?1:0) : "", disseminated_cells: R.dis ? D.n : "", spread_area: r4(D.spreadArea), tumor_area: r4(D.tumorArea),
-      spread_to_tumor_ratio: r4(D.ratio), max_distance: r4(D.maxD), mean_distance: r4(D.meanD), max_distance_body_fraction: r4(D.maxBL),
-      angiogenesis_engine: R.ang ? (A.server ? "python" : "browser") : "", yolk_expansion_ratio: A.server ? S.vroiPct/100 : "",
-      border_exclusion_px: A.server ? S.borderPx : "", tumor_direction_angle_deg: A.server ? S.angleDeg : "", max_tumor_sprout_distance_px: A.server ? S.sproutDist : "",
-      vessel_density: r4(A.density), vessel_length: r4(A.length), vessel_length_unit: A.lengthUnit || (R.ang ? R.unit : ""),
-      sprout_tips: R.ang ? A.ends : "", branch_points: R.ang ? A.branch : "", tumor_directed_sprouts: A.server ? (A.toTumor ?? "") : "",
-      tumor_vessel_contact_ratio: r4(A.contact), python_run_id: A.runId || "",
+      ...(A ? {
+        angiogenesis_engine: "python", python_run_id: A.runId, mode: A.healthy ? "healthy_control" : "tumor",
+        yolk_expansion_ratio: S.vroiPct/100, contact_margin_px: S.contactPx,
+        tumor_direction_angle_deg: A.healthy ? "" : S.angleDeg, max_tumor_sprout_distance_px: A.healthy ? "" : S.sproutDist,
+        vessel_density: m.vessel_density, total_vessel_length_px: m.total_vessel_length_px, total_vessel_length_um: m.total_vessel_length_um ?? "",
+        branch_point_count: m.branch_point_count, sprout_endpoint_count: m.sprout_endpoint_count,
+        tumor_directed_sprout_count: m.tumor_directed_sprout_count ?? "", tumor_vessel_contact_ratio: m.tumor_vessel_contact_ratio ?? "",
+        roi_area_px: A.areas?.roi, yolk_area_px: A.areas?.yolk, tumor_roi_area_px: A.areas?.tumor_roi ?? "",
+      } : {}),
+      ...(D ? {
+        dissemination_engine: "browser_preview", unit: R.unit, primary_region_pct_body: S.roiPct, cell_threshold: S.cellThr, min_focus_px: S.minFoci,
+        dissemination_binary: D.status ? 1 : 0, disseminated_foci: D.n, spread_area: D.spreadArea, tumor_area: D.tumorArea,
+        spread_to_tumor_ratio: D.ratio ?? "", max_distance: D.maxD, mean_distance: D.meanD, max_distance_body_fraction: D.maxBL,
+      } : {}),
     }];
   }
   const keys = Object.keys(rows[0]);
   const csv = [keys.join(","), ...rows.map(r => keys.map(k => csvCell(r[k])).join(","))].join("\n");
-  download(which==="all" ? "zebralab_sentetik_set.csv" : `${S.result.sampleId}_${S.view==="paired"?"eslesik":S.view}.csv`, new Blob([csv], {type:"text/csv"}));
+  download(which==="all" ? "zebralab_oturum_analizleri.csv" : `${S.result.sampleId}_${S.view==="paired"?"eslesik":S.view}.csv`, new Blob([csv], {type:"text/csv"}));
   toast("CSV indirildi");
 }
 function exportPng(){
