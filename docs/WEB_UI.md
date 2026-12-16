@@ -1,5 +1,7 @@
 # ZebraLab Vision Web UI
 
+The UI is in simple English.
+
 A local web page for running the analyses on one fish and inspecting every
 mask as a layer on top of the microscope image.
 
@@ -31,11 +33,11 @@ Each run is saved under `outputs/web/runs/<run_id>/` (module CSVs, QA PNGs,
 
 | UI control | `DisseminationConfigDTO` field | Default |
 | :--- | :--- | :--- |
-| Primer bölge marjı | `primary_zone_expansion_ratio` | 0.15 |
-| Min. odak alanı | `min_focus_px` | 4 |
-| Yayılım eşiği | `dissemination_cell_threshold` | 10 |
-| Damar sızıntısını düzelt | `correct_vessel_crosstalk` | on (only with a vessel channel) |
-| Piksel kalibrasyonu | `pixel_size_um` (sent to both modules) | none |
+| Primary zone margin | `primary_zone_expansion_ratio` | 0.15 |
+| Min. spot size | `min_focus_px` | 4 |
+| Spread rule | `dissemination_cell_threshold` | 10 |
+| Fix vessel light leak | `correct_vessel_crosstalk` | on (only with a vessel channel) |
+| Pixel size | `pixel_size_um` (sent to both modules) | none |
 | (fixed) | `clip_primary_zone_to_body` | true |
 
 ## Angiogenesis parameters in the UI
@@ -45,11 +47,11 @@ exposed. Everything else uses the validated `AnalysisConfigDTO` defaults.
 
 | UI control | `AnalysisConfigDTO` field | Default | Used by |
 | :--- | :--- | :--- | :--- |
-| Karın ROI genişletme | `yolk_expansion_ratio` | 0.25 | ROI for metrics 1–3 |
-| Temas payı | `contact_margin_px` | 2 | Metric 4 |
-| Tümöre yönelen filiz: açı | `tumor_direction_angle_deg` | 60 | Metric 3 (hidden without tumor) |
-| Tümöre yönelen filiz: mesafe | `max_tumor_sprout_distance_px` | 60 | Metric 3 (hidden without tumor) |
-| Piksel kalibrasyonu | `pixel_size_um` | none | Metric 2 in µm |
+| Study area size | `yolk_expansion_ratio` | 0.25 | ROI for metrics 1–3 |
+| Contact gap | `contact_margin_px` | 2 | Metric 4 |
+| Sprout to tumor: angle | `tumor_direction_angle_deg` | 60 | Metric 3 (hidden without tumor) |
+| Sprout to tumor: distance | `max_tumor_sprout_distance_px` | 60 | Metric 3 (hidden without tumor) |
+| Pixel size | `pixel_size_um` | none | Metric 2 in µm |
 | (fixed) | `clip_roi_to_body` | true | keeps background out of the ROI |
 | (fixed) | `border_exclusion_px` | 2 | cut vessel ends are not sprouts |
 

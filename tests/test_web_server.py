@@ -32,7 +32,7 @@ class FakeService:
 
     def analyze_angiogenesis(self, payload):
         if payload.get("channels", {}).get("vasculature") is None:
-            raise ClientError("Damar kanalı zorunlu.")
+            raise ClientError("Vessel channel is required.")
         self.payloads.append(payload)
         return {"metrics": {"vessel_density": 0.25}}
 
@@ -99,7 +99,7 @@ def test_analyze_passes_payload_and_maps_client_errors_to_400(server):
     assert service.payloads[0]["sample_id"] == "fish_a"
 
     status, body = _post(base + "/api/angiogenesis/analyze", json.dumps({"channels": {}}).encode())
-    assert status == 400 and "Damar" in body["error"]
+    assert status == 400 and "Vessel" in body["error"]
 
     status, body = _post(base + "/api/angiogenesis/analyze", b"{not json")
     assert status == 400

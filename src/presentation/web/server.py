@@ -87,7 +87,7 @@ def make_handler(service: WebService, static_dir: Path) -> type[BaseHTTPRequestH
 
         def _send_file(self, path: Path) -> None:
             if not path.is_file():
-                self._send_error_json(HTTPStatus.NOT_FOUND, "Dosya bulunamadı.")
+                self._send_error_json(HTTPStatus.NOT_FOUND, "File not found.")
                 return
             ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
             if ctype.startswith("text/") or ctype.endswith("javascript"):
@@ -110,27 +110,27 @@ def make_handler(service: WebService, static_dir: Path) -> type[BaseHTTPRequestH
                     run_id, _, rel = route[len("/api/runs/"):].partition("/")
                     self._send_file(service.run_file(run_id, rel))
                 elif route.startswith("/api/"):
-                    self._send_error_json(HTTPStatus.NOT_FOUND, "Bilinmeyen adres.")
+                    self._send_error_json(HTTPStatus.NOT_FOUND, "Unknown address.")
                 else:
                     rel = "index.html" if route in ("", "/") else route.lstrip("/")
                     self._send_file(_safe_child(static_dir, rel))
             except (KeyError, FileNotFoundError, IndexError):
-                self._send_error_json(HTTPStatus.NOT_FOUND, "Bulunamadı.")
+                self._send_error_json(HTTPStatus.NOT_FOUND, "Not found.")
             except (ValueError, ClientError) as exc:
                 self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
             except Exception:  # pragma: no cover - logged for the developer
                 traceback.print_exc()
-                self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, "Sunucu hatası.")
+                self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, "Server error.")
 
         def do_POST(self) -> None:  # noqa: N802
             route = urlparse(self.path).path
             try:
                 length = int(self.headers.get("Content-Length") or 0)
                 if length <= 0 or length > MAX_BODY_BYTES:
-                    raise ClientError("İstek gövdesi boş ya da çok büyük.")
+                    raise ClientError("The request body is empty or too large.")
                 payload = json.loads(self.rfile.read(length).decode("utf-8"))
                 if not isinstance(payload, dict):
-                    raise ClientError("JSON nesnesi bekleniyordu.")
+                    raise ClientError("Expected a JSON object.")
                 if route == "/api/angiogenesis/analyze":
                     with analysis_lock:
                         self._send_json(service.analyze_angiogenesis(payload))
@@ -138,7 +138,7 @@ def make_handler(service: WebService, static_dir: Path) -> type[BaseHTTPRequestH
                     with analysis_lock:
                         self._send_json(service.analyze_specimen(payload))
                 else:
-                    self._send_error_json(HTTPStatus.NOT_FOUND, "Bilinmeyen adres.")
+                    self._send_error_json(HTTPStatus.NOT_FOUND, "Unknown address.")
             except (ClientError, ValueError, json.JSONDecodeError) as exc:
                 self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
             except FileNotFoundError as exc:
@@ -146,7 +146,7 @@ def make_handler(service: WebService, static_dir: Path) -> type[BaseHTTPRequestH
             except Exception as exc:  # pragma: no cover
                 traceback.print_exc()
                 self._send_error_json(
-                    HTTPStatus.INTERNAL_SERVER_ERROR, f"Analiz başarısız: {exc}"
+                    HTTPStatus.INTERNAL_SERVER_ERROR, f"Analysis failed: {exc}"
                 )
 
     return Handler
@@ -155,7 +155,7 @@ def make_handler(service: WebService, static_dir: Path) -> type[BaseHTTPRequestH
 def serve(service: WebService, static_dir: Path, host: str, port: int) -> None:
     """Start the server and block until Ctrl+C."""
     httpd = ThreadingHTTPServer((host, port), make_handler(service, static_dir))
-    print(f"ZebraLab Vision -> http://{host}:{port}  (durdurmak için Ctrl+C)")
+    print(f"ZebraLab Vision -> http://{host}:{port}  (press Ctrl+C to stop)")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

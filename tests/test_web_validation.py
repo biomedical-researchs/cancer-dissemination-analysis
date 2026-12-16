@@ -23,13 +23,13 @@ def _payload(**over):
 
 
 def test_channel_index_out_of_range_is_a_client_error(service):
-    with pytest.raises(ClientError, match="Kanal 5 bu görüntüde yok; görüntüde 3 kanal var"):
+    with pytest.raises(ClientError, match="Channel 5 is not in this image; the image has 3 channels"):
         service.analyze_specimen(_payload(channels={"brightfield": 0, "vasculature": 1, "tumor": 5}))
 
 
 @pytest.mark.parametrize("mode, channels, text", [
-    ("angiogenesis", {"brightfield": 0, "vasculature": None, "tumor": 2}, "damar kanalı seçilmeli"),
-    ("dissemination", {"brightfield": 0, "vasculature": 1, "tumor": None}, "tümör kanalı seçilmeli"),
+    ("angiogenesis", {"brightfield": 0, "vasculature": None, "tumor": 2}, "needs a vessel channel"),
+    ("dissemination", {"brightfield": 0, "vasculature": 1, "tumor": None}, "needs a tumor channel"),
 ])
 def test_mode_without_its_channel_is_a_turkish_client_error(service, mode, channels, text):
     with pytest.raises(ClientError, match=text):
@@ -37,7 +37,7 @@ def test_mode_without_its_channel_is_a_turkish_client_error(service, mode, chann
 
 
 def test_duplicate_channels_and_missing_brightfield(service):
-    with pytest.raises(ClientError, match="Aynı kanal"):
+    with pytest.raises(ClientError, match="same channel"):
         service.analyze_specimen(_payload(channels={"brightfield": 0, "vasculature": 1, "tumor": 1}))
-    with pytest.raises(ClientError, match="normal ışık"):
+    with pytest.raises(ClientError, match="brightfield"):
         service.analyze_specimen(_payload(channels={"brightfield": None, "vasculature": 1, "tumor": 2}))
