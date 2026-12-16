@@ -23,6 +23,37 @@ Open the address in a browser. The sample list comes from
 Each run is saved under `outputs/web/runs/<run_id>/` (CSV row, 3-panel QA PNG,
 and one PNG per mask layer). Only the last 40 runs are kept.
 
+## Angiogenesis parameters in the UI
+
+Only the parameters that map to the project's four angiogenesis metrics are
+exposed. Everything else uses the validated `AnalysisConfigDTO` defaults.
+
+| UI control | `AnalysisConfigDTO` field | Default | Used by |
+| :--- | :--- | :--- | :--- |
+| Karın ROI genişletme | `yolk_expansion_ratio` | 0.25 | ROI for metrics 1–3 |
+| Temas payı | `contact_margin_px` | 2 | Metric 4 |
+| Tümöre yönelen filiz: açı | `tumor_direction_angle_deg` | 60 | Metric 3 (hidden without tumor) |
+| Tümöre yönelen filiz: mesafe | `max_tumor_sprout_distance_px` | 60 | Metric 3 (hidden without tumor) |
+| Piksel kalibrasyonu | `pixel_size_um` | none | Metric 2 in µm |
+| (fixed) | `clip_roi_to_body` | true | keeps background out of the ROI |
+| (fixed) | `border_exclusion_px` | 2 | cut vessel ends are not sprouts |
+
+There is no browser-side angiogenesis estimate: without the Python engine the
+angiogenesis screen shows a notice instead of numbers. Uploaded images are sent
+at full resolution.
+
+## Verifying that the UI matches the CLI
+
+```bash
+venv/bin/python -m pytest tests/test_web_matches_cli.py -v
+```
+
+Runs the real pipeline both ways on every stack in `shared/data/xephir` and
+checks identical metrics and areas, identical CSV rows, mask layers that match
+the reported areas, channel previews equal to the raw TIF channels,
+deterministic repeat runs, non-default parameters and healthy-control mode.
+Needs torch, monai and the Model 1 checkpoint (skipped otherwise).
+
 ## Layers
 
 | Name | Source |
