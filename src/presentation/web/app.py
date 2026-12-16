@@ -53,13 +53,13 @@ KEEP_RUNS = 40
 # Friendly names and, where the image has a 200 µm scale bar, its calibration
 # (µm per full-resolution pixel, measured from the bar length).
 SAMPLE_INFO: dict[str, dict[str, Any]] = {
-    "xephir_mdamb231_1dpi": {"label": "MDA-MB231 · 1. gün", "um_per_px": 2.2727},
-    "xephir_mdamb231_2dpi": {"label": "MDA-MB231 · 2. gün", "um_per_px": 2.2727},
-    "xephir_mdamb231_4dpi": {"label": "MDA-MB231 · 4. gün"},
-    "xephir_b6bmsc2_4dpi": {"label": "B6BmSc2 · 4. gün"},
+    "xephir_mdamb231_1dpi": {"label": "MDA-MB231 · day 1", "um_per_px": 2.2727},
+    "xephir_mdamb231_2dpi": {"label": "MDA-MB231 · day 2", "um_per_px": 2.2727},
+    "xephir_mdamb231_4dpi": {"label": "MDA-MB231 · day 4"},
+    "xephir_b6bmsc2_4dpi": {"label": "B6BmSc2 · day 4"},
 }
 # Every stack in shared/data/xephir follows this order (see scripts/fetch_xephir_samples.py).
-STACK_CHANNEL_NAMES = ["normal ışık", "damar", "tümör"]
+STACK_CHANNEL_NAMES = ["brightfield", "vessels", "tumor"]
 
 _ID_RE = re.compile(r"^[A-Za-z0-9_\-]{1,80}$")
 _CONFIG_FIELDS = {f.name for f in dataclasses.fields(AnalysisConfigDTO)}
@@ -86,7 +86,7 @@ def _channels_first(stack: np.ndarray) -> np.ndarray:
         return arr
     if arr.ndim == 3 and arr.shape[2] <= 8:
         return np.moveaxis(arr, 2, 0)
-    raise ValueError(f"Desteklenmeyen yığın şekli: {arr.shape}")
+    raise ValueError(f"Unsupported stack shape: {arr.shape}")
 
 
 class AppService:
@@ -110,10 +110,10 @@ class AppService:
     # --- catalog ------------------------------------------------------------
     def _stack_path(self, sample_id: str) -> Path:
         if not _ID_RE.match(sample_id):
-            raise ClientError("Geçersiz örnek kimliği.")
+            raise ClientError("Invalid sample ID.")
         path = SAMPLES_DIR / f"{sample_id}.tif"
         if not path.is_file():
-            raise FileNotFoundError(f"Örnek bulunamadı: {sample_id}")
+            raise FileNotFoundError(f"Sample not found: {sample_id}")
         return path
 
     def _stack(self, sample_id: str) -> np.ndarray:
@@ -157,7 +157,7 @@ class AppService:
             raise IndexError(index)
         ok, buf = cv2.imencode(".png", _to_uint8(stack[index]))
         if not ok:
-            raise ValueError("PNG kodlanamadı.")
+            raise ValueError("Could not encode PNG.")
         return buf.tobytes()
 
     # --- analysis -------------------------------------------------------------
@@ -168,23 +168,23 @@ class AppService:
         try:
             idx = int(value)
         except (TypeError, ValueError) as exc:
-            raise ClientError(f"{name} kanalı geçersiz.") from exc
+            raise ClientError(f"{name} channel is not valid.") from exc
         if idx < 0:
-            raise ClientError(f"{name} kanalı geçersiz.")
+            raise ClientError(f"{name} channel is not valid.")
         return idx
 
     @staticmethod
     def _build_config(cls, fields: set[str], raw: Any):
         raw = raw or {}
         if not isinstance(raw, dict):
-            raise ClientError("config bir nesne olmalı.")
+            raise ClientError("config must be an object.")
         unknown = set(raw) - fields
         if unknown:
-            raise ClientError(f"Bilinmeyen parametre: {', '.join(sorted(unknown))}")
+            raise ClientError(f"Unknown setting: {', '.join(sorted(unknown))}")
         try:
             return cls(**raw)
         except (TypeError, ValueError) as exc:
-            raise ClientError(f"Parametre hatası: {exc}") from exc
+            raise ClientError(f"Setting error: {exc}") from exc
 
     def _config(self, raw: Any) -> AnalysisConfigDTO:
         return self._build_config(AnalysisConfigDTO, _CONFIG_FIELDS, raw)
@@ -192,17 +192,17 @@ class AppService:
     def _source_from_upload(self, upload: dict[str, Any], run_dir: Path, ch: dict[str, int | None]) -> ImageSourceDTO:
         images = upload.get("channels")
         if not isinstance(images, list) or not images:
-            raise ClientError("Yüklenen görüntüde kanal yok.")
+            raise ClientError("The uploaded image has no channels.")
         in_dir = run_dir / "input"
         in_dir.mkdir(parents=True, exist_ok=True)
         paths: list[Path] = []
         for i, data_url in enumerate(images[:8]):
             if not isinstance(data_url, str) or "," not in data_url:
-                raise ClientError("Kanal verisi okunamadı.")
+                raise ClientError("Could not read the channel data.")
             raw = base64.b64decode(data_url.split(",", 1)[1])
             img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_GRAYSCALE)
             if img is None:
-                raise ClientError(f"Kanal {i} çözülemedi.")
+                raise ClientError(f"Could not decode channel {i}.")
             p = in_dir / f"ch{i}.png"
             cv2.imwrite(str(p), img)
             paths.append(p)
@@ -211,7 +211,7 @@ class AppService:
             if idx is None:
                 return None
             if idx >= len(paths):
-                raise ClientError(f"Kanal {idx} yüklenen görüntüde yok.")
+                raise ClientError(f"Channel {idx} is not in the uploaded image.")
             return paths[idx]
 
         return ImageSourceDTO(
@@ -231,34 +231,34 @@ class AppService:
     def _channels(self, payload: dict[str, Any]) -> dict[str, int | None]:
         ch_raw = payload.get("channels") or {}
         ch = {
-            "brightfield": self._channel(ch_raw.get("brightfield", 0), "Normal ışık"),
-            "vasculature": self._channel(ch_raw.get("vasculature", 1), "Damar"),
-            "tumor": self._channel(ch_raw.get("tumor", 2), "Tümör"),
+            "brightfield": self._channel(ch_raw.get("brightfield", 0), "Brightfield"),
+            "vasculature": self._channel(ch_raw.get("vasculature", 1), "Vessel"),
+            "tumor": self._channel(ch_raw.get("tumor", 2), "Tumor"),
         }
         if ch["brightfield"] is None:
-            raise ClientError("Model 1 için normal ışık kanalı zorunlu.")
+            raise ClientError("Model 1 needs a brightfield channel.")
         if ch["vasculature"] is None and ch["tumor"] is None:
-            raise ClientError("En az bir floresan kanalı (damar ya da tümör) gerekli.")
+            raise ClientError("At least one fluorescence channel (vessel or tumor) is needed.")
         used = [v for v in ch.values() if v is not None]
         if len(used) != len(set(used)):
-            raise ClientError("Aynı kanal birden fazla satırda seçilmiş.")
+            raise ClientError("The same channel is used more than once.")
         return ch
 
     @staticmethod
     def _check_mode(mode: str, ch: dict[str, int | None]) -> None:
         if mode == "angiogenesis" and ch["vasculature"] is None:
-            raise ClientError("Damarlanma analizi için damar kanalı seçilmeli.")
+            raise ClientError("The vessel analysis needs a vessel channel.")
         if mode == "dissemination" and ch["tumor"] is None:
-            raise ClientError("Yayılım analizi için tümör kanalı seçilmeli.")
+            raise ClientError("The spread analysis needs a tumor channel.")
 
     def _check_channel_range(self, sample_id: str, ch: dict[str, int | None]) -> None:
         n = int(self._stack(sample_id).shape[0])
-        names = {"brightfield": "Normal ışık", "vasculature": "Damar", "tumor": "Tümör"}
+        names = {"brightfield": "Brightfield", "vasculature": "Vessel", "tumor": "Tumor"}
         for key, idx in ch.items():
             if idx is not None and idx >= n:
                 raise ClientError(
-                    f"{names[key]} için seçilen Kanal {idx} bu görüntüde yok; "
-                    f"görüntüde {n} kanal var (Kanal 0–{n - 1})."
+                    f"{names[key]}: Channel {idx} is not in this image; "
+                    f"the image has {n} channels (Channel 0–{n - 1})."
                 )
 
     def _run(self, payload: dict[str, Any], mode: str, angio_cfg: AnalysisConfigDTO,
@@ -290,7 +290,7 @@ class AppService:
                 pixel_size_um=pixel_size_um, output_dir=run_dir,
             ))
         except (ValueError, IndexError) as exc:
-            raise ClientError(f"Analiz yapılamadı: {exc}") from exc
+            raise ClientError(f"Analysis failed: {exc}") from exc
         elapsed = time.perf_counter() - started
         self._prune_runs()
 
@@ -342,7 +342,7 @@ class AppService:
         """Run both modules (or one) on one fish with a single Model 1 pass."""
         mode = str(payload.get("mode") or "both")
         if mode not in MODES:
-            raise ClientError(f"Geçersiz mod: {mode}")
+            raise ClientError(f"Invalid mode: {mode}")
         angio_cfg = self._build_config(AnalysisConfigDTO, _CONFIG_FIELDS, payload.get("angiogenesis"))
         dissem_cfg = self._build_config(DisseminationConfigDTO, _DISSEM_FIELDS, payload.get("dissemination"))
         px = payload.get("pixel_size_um")
@@ -350,9 +350,9 @@ class AppService:
             try:
                 px = float(px)
             except (TypeError, ValueError) as exc:
-                raise ClientError("pixel_size_um sayı olmalı.") from exc
+                raise ClientError("pixel_size_um must be a number.") from exc
             if px <= 0:
-                raise ClientError("pixel_size_um 0'dan büyük olmalı.")
+                raise ClientError("pixel_size_um must be above 0.")
         r, run_id, url, elapsed = self._run(payload, mode, angio_cfg, dissem_cfg, px)
         return {
             "run_id": run_id,
@@ -370,7 +370,7 @@ class AppService:
         """Angiogenesis only (kept for the original API and its tests)."""
         ch = self._channels(payload)
         if ch["vasculature"] is None:
-            raise ClientError("Damarlanma analizi için damar kanalı zorunlu.")
+            raise ClientError("The vessel analysis needs a vessel channel.")
         config = self._config(payload.get("config"))
         r, run_id, url, elapsed = self._run(payload, "angiogenesis", config, DisseminationConfigDTO(), None)
         out = self._angio_json(r.angiogenesis, url)
@@ -388,10 +388,10 @@ class AppService:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="zebralab-web", description="ZebraLab Vision web arayüzü")
+    parser = argparse.ArgumentParser(prog="zebralab-web", description="ZebraLab Vision web UI")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8770)
-    parser.add_argument("--device", default=None, help="cpu, mps veya cuda (varsayılan: otomatik)")
+    parser.add_argument("--device", default=None, help="cpu, mps or cuda (default: auto)")
     args = parser.parse_args(argv)
     serve(AppService(device=args.device), STATIC_DIR, args.host, args.port)
     return 0
