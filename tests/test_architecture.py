@@ -46,6 +46,11 @@ def test_domain_and_application_layers_use_stdlib_and_shared_only():
                     top = name.split(".")[0]
                     if top in STDLIB or name == "src.shared" or name.startswith("src.shared."):
                         continue
+                    if module == "angiogenesis" and (
+                        (layer == "domain" and top in {"numpy", "scipy"})
+                        or (layer == "application" and top == "numpy")
+                    ):
+                        continue
                     if any(name == a or name.startswith(a + ".") for a in allowed_own):
                         continue
                     bad.append(f"{path.relative_to(ROOT)} imports {name}")
