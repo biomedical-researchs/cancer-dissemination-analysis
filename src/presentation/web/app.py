@@ -30,16 +30,19 @@ import cv2
 import numpy as np
 import tifffile
 
-from src.modules.angiogenesis.application.dtos import (
-    AnalysisConfigDTO,
-    AnalyzeAngiogenesisRequest,
-    ImageSourceDTO,
-)
+from src.application.dtos import MODES, AnalyzeSpecimenRequest
+from src.application.use_cases.analyze_specimen import AnalyzeSpecimenUseCase
+from src.infrastructure.specimen_summary_csv_exporter import SpecimenSummaryCsvExporter
+from src.modules.angiogenesis.application.dtos import AnalysisConfigDTO, ImageSourceDTO
 from src.modules.angiogenesis.composition_root import (
     build_analyze_angiogenesis_use_case,
     resolve_default_checkpoint_path,
 )
+from src.modules.dissemination.application.dtos import DisseminationConfigDTO
+from src.modules.dissemination.composition_root import build_analyze_dissemination_use_case
 from src.presentation.web.server import ClientError, serve
+from src.shared.infrastructure.loaders.tiff_image_loader import TiffImageLoader
+from src.shared.infrastructure.segmenters.monai_anatomy_segmenter import MonaiAnatomySegmenter
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SAMPLES_DIR = REPO_ROOT / "shared" / "data" / "xephir"
@@ -60,6 +63,7 @@ STACK_CHANNEL_NAMES = ["normal ışık", "damar", "tümör"]
 
 _ID_RE = re.compile(r"^[A-Za-z0-9_\-]{1,80}$")
 _CONFIG_FIELDS = {f.name for f in dataclasses.fields(AnalysisConfigDTO)}
+_DISSEM_FIELDS = {f.name for f in dataclasses.fields(DisseminationConfigDTO)}
 
 
 def _to_uint8(channel: np.ndarray) -> np.ndarray:
@@ -90,10 +94,15 @@ class AppService:
 
     def __init__(self, device: str | None = None) -> None:
         self._checkpoint = resolve_default_checkpoint_path()
-        self._use_case = build_analyze_angiogenesis_use_case(
-            device=device,
-            enable_disk_export=True,
-            export_ui_layers=True,
+        # One loader and one Model 1 for both modules (AnalyzeSpecimenUseCase).
+        self._specimen = AnalyzeSpecimenUseCase(
+            image_loader=TiffImageLoader(),
+            anatomy_segmenter=MonaiAnatomySegmenter(checkpoint_path=self._checkpoint, device=device),
+            angiogenesis_use_case=build_analyze_angiogenesis_use_case(
+                device=device, enable_disk_export=True, export_ui_layers=True),
+            dissemination_use_case=build_analyze_dissemination_use_case(
+                device=device, enable_disk_export=True, export_ui_layers=True),
+            summary_exporter=SpecimenSummaryCsvExporter(),
         )
         self._stack_cache: dict[str, np.ndarray] = {}
         OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -119,7 +128,7 @@ class AppService:
             "ok": True,
             "engine": "python",
             "model1": self._checkpoint.is_file(),
-            "modules": {"angiogenesis": True, "dissemination": False},
+            "modules": {"angiogenesis": True, "dissemination": True},
         }
 
     def list_samples(self) -> list[dict[str, Any]]:
@@ -164,17 +173,21 @@ class AppService:
             raise ClientError(f"{name} kanalı geçersiz.")
         return idx
 
-    def _config(self, raw: Any) -> AnalysisConfigDTO:
+    @staticmethod
+    def _build_config(cls, fields: set[str], raw: Any):
         raw = raw or {}
         if not isinstance(raw, dict):
             raise ClientError("config bir nesne olmalı.")
-        unknown = set(raw) - _CONFIG_FIELDS
+        unknown = set(raw) - fields
         if unknown:
             raise ClientError(f"Bilinmeyen parametre: {', '.join(sorted(unknown))}")
         try:
-            return AnalysisConfigDTO(**raw)
+            return cls(**raw)
         except (TypeError, ValueError) as exc:
             raise ClientError(f"Parametre hatası: {exc}") from exc
+
+    def _config(self, raw: Any) -> AnalysisConfigDTO:
+        return self._build_config(AnalysisConfigDTO, _CONFIG_FIELDS, raw)
 
     def _source_from_upload(self, upload: dict[str, Any], run_dir: Path, ch: dict[str, int | None]) -> ImageSourceDTO:
         images = upload.get("channels")
@@ -215,7 +228,7 @@ class AppService:
         for old in runs[:-KEEP_RUNS]:
             shutil.rmtree(old, ignore_errors=True)
 
-    def analyze_angiogenesis(self, payload: dict[str, Any]) -> dict[str, Any]:
+    def _channels(self, payload: dict[str, Any]) -> dict[str, int | None]:
         ch_raw = payload.get("channels") or {}
         ch = {
             "brightfield": self._channel(ch_raw.get("brightfield", 0), "Normal ışık"),
@@ -224,17 +237,19 @@ class AppService:
         }
         if ch["brightfield"] is None:
             raise ClientError("Model 1 için normal ışık kanalı zorunlu.")
-        if ch["vasculature"] is None:
-            raise ClientError("Damarlanma analizi için damar kanalı zorunlu.")
+        if ch["vasculature"] is None and ch["tumor"] is None:
+            raise ClientError("En az bir floresan kanalı (damar ya da tümör) gerekli.")
         used = [v for v in ch.values() if v is not None]
         if len(used) != len(set(used)):
             raise ClientError("Aynı kanal birden fazla satırda seçilmiş.")
-        config = self._config(payload.get("config"))
+        return ch
 
+    def _run(self, payload: dict[str, Any], mode: str, angio_cfg: AnalysisConfigDTO,
+             dissem_cfg: DisseminationConfigDTO, pixel_size_um: float | None):
+        ch = self._channels(payload)
         run_id = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
         run_dir = OUTPUT_DIR / "runs" / run_id
         run_dir.mkdir(parents=True, exist_ok=True)
-
         if payload.get("upload"):
             upload = payload["upload"]
             fish_id = str(upload.get("id") or "yuklenen")
@@ -247,42 +262,100 @@ class AppService:
                 vasculature_channel=ch["vasculature"],
                 tumor_channel=ch["tumor"],
             )
-
         started = time.perf_counter()
-        response = self._use_case.execute(
-            AnalyzeAngiogenesisRequest(
-                fish_id=fish_id, image_source=source, config=config, output_dir=run_dir
-            )
-        )
+        try:
+            response = self._specimen.execute(AnalyzeSpecimenRequest(
+                fish_id=fish_id, image_source=source, mode=mode,
+                angiogenesis_config=angio_cfg, dissemination_config=dissem_cfg,
+                pixel_size_um=pixel_size_um, output_dir=run_dir,
+            ))
+        except ValueError as exc:
+            raise ClientError(str(exc)) from exc
         elapsed = time.perf_counter() - started
         self._prune_runs()
 
         def url(p: Path | None) -> str | None:
             return f"/api/runs/{run_id}/{p.relative_to(run_dir).as_posix()}" if p else None
 
-        art = response.artifacts
+        return response, run_id, url, elapsed
+
+    @staticmethod
+    def _angio_json(r, url) -> dict[str, Any]:
+        art = r.artifacts
         return {
-            "run_id": run_id,
-            "fish_id": response.fish_id,
-            "has_tumor_channel": response.has_tumor_channel,
-            "image_shape": list(response.image_shape),
+            "fish_id": r.fish_id,
+            "has_tumor_channel": r.has_tumor_channel,
+            "image_shape": list(r.image_shape),
             "areas_px": {
-                "whole_fish": response.whole_fish_area_px,
-                "body": response.body_area_px,
-                "yolk": response.yolk_area_px,
-                "roi": response.roi_area_px,
-                "vessel_roi": response.vessel_roi_area_px,
-                "tumor_roi": response.tumor_roi_area_px,
+                "whole_fish": r.whole_fish_area_px, "body": r.body_area_px, "yolk": r.yolk_area_px,
+                "roi": r.roi_area_px, "vessel_roi": r.vessel_roi_area_px, "tumor_roi": r.tumor_roi_area_px,
             },
-            "roi_dilation_radius_px": response.roi_dilation_radius_px,
-            "metrics": dataclasses.asdict(response.metrics),
-            "config": dataclasses.asdict(config),
-            "warnings": list(response.warnings),
+            "roi_dilation_radius_px": r.roi_dilation_radius_px,
+            "metrics": dataclasses.asdict(r.metrics),
+            "warnings": list(r.warnings),
             "layers": {name: url(p) for name, p in art.layer_paths.items()},
             "csv_url": url(art.csv_path),
             "qa_overlay_url": url(art.overlay_png_path),
+        }
+
+    @staticmethod
+    def _dissem_json(r, url) -> dict[str, Any]:
+        art = r.artifacts
+        return {
+            "fish_id": r.fish_id,
+            "image_shape": list(r.image_shape),
+            "areas_px": {
+                "whole_fish": r.whole_fish_area_px, "yolk": r.yolk_area_px,
+                "primary_zone": r.primary_zone_area_px, "tumor": r.tumor_area_px,
+            },
+            "primary_zone_dilation_radius_px": r.primary_zone_dilation_radius_px,
+            "injection_center_rc": list(r.injection_center_rc) if r.injection_center_rc else None,
+            "crosstalk_coefficient": r.crosstalk_coefficient,
+            "metrics": dataclasses.asdict(r.metrics),
+            "warnings": list(r.warnings),
+            "layers": {name: url(p) for name, p in art.layer_paths.items()},
+            "csv_url": url(art.csv_path),
+            "qa_overlay_url": url(art.overlay_png_path),
+        }
+
+    def analyze_specimen(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Run both modules (or one) on one fish with a single Model 1 pass."""
+        mode = str(payload.get("mode") or "both")
+        if mode not in MODES:
+            raise ClientError(f"Geçersiz mod: {mode}")
+        angio_cfg = self._build_config(AnalysisConfigDTO, _CONFIG_FIELDS, payload.get("angiogenesis"))
+        dissem_cfg = self._build_config(DisseminationConfigDTO, _DISSEM_FIELDS, payload.get("dissemination"))
+        px = payload.get("pixel_size_um")
+        if px is not None:
+            try:
+                px = float(px)
+            except (TypeError, ValueError) as exc:
+                raise ClientError("pixel_size_um sayı olmalı.") from exc
+            if px <= 0:
+                raise ClientError("pixel_size_um 0'dan büyük olmalı.")
+        r, run_id, url, elapsed = self._run(payload, mode, angio_cfg, dissem_cfg, px)
+        return {
+            "run_id": run_id,
+            "fish_id": r.fish_id,
+            "image_shape": list(r.image_shape),
+            "modules_run": list(r.modules_run),
+            "notes": list(r.notes),
+            "angiogenesis": self._angio_json(r.angiogenesis, url) if r.angiogenesis else None,
+            "dissemination": self._dissem_json(r.dissemination, url) if r.dissemination else None,
+            "summary_csv_url": url(r.summary_csv_path),
             "elapsed_s": round(elapsed, 2),
         }
+
+    def analyze_angiogenesis(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Angiogenesis only (kept for the original API and its tests)."""
+        ch = self._channels(payload)
+        if ch["vasculature"] is None:
+            raise ClientError("Damarlanma analizi için damar kanalı zorunlu.")
+        config = self._config(payload.get("config"))
+        r, run_id, url, elapsed = self._run(payload, "angiogenesis", config, DisseminationConfigDTO(), None)
+        out = self._angio_json(r.angiogenesis, url)
+        out.update({"run_id": run_id, "config": dataclasses.asdict(config), "elapsed_s": round(elapsed, 2)})
+        return out
 
     def run_file(self, run_id: str, rel_path: str) -> Path:
         if not _ID_RE.match(run_id):

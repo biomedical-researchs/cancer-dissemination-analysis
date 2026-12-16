@@ -17,11 +17,26 @@ Open the address in a browser. The sample list comes from
 
 | Part | Engine |
 | :--- | :--- |
-| Angiogenesis (4 metrics, masks, skeleton, sprout tips, contact) | Python: `AnalyzeAngiogenesisUseCase` (Model 1 + Sato + vessel_metrics), the same code as the CLI |
-| Dissemination | Browser preview (approximate) until the dissemination module lands on `main` |
+| Angiogenesis (4 metrics, masks, skeleton, sprout tips, contact) | Python: `AnalyzeAngiogenesisUseCase` (Model 1 + Sato + vessel_metrics) |
+| Dissemination (4 metrics, primary zone, foci, distances) | Python: `AnalyzeDisseminationUseCase` |
+| Paired fish analysis | Python: `AnalyzeSpecimenUseCase`, one Model 1 pass for both modules |
 
-Each run is saved under `outputs/web/runs/<run_id>/` (CSV row, 3-panel QA PNG,
-and one PNG per mask layer). Only the last 40 runs are kept.
+All numbers come from the Python pipeline; without the engine the UI shows a
+notice instead of approximate values.
+
+Each run is saved under `outputs/web/runs/<run_id>/` (module CSVs, QA PNGs,
+`specimen_summary.csv`, and one PNG per mask layer). Only the last 40 runs are kept.
+
+## Dissemination parameters in the UI
+
+| UI control | `DisseminationConfigDTO` field | Default |
+| :--- | :--- | :--- |
+| Primer bölge marjı | `primary_zone_expansion_ratio` | 0.15 |
+| Min. odak alanı | `min_focus_px` | 4 |
+| Yayılım eşiği | `dissemination_cell_threshold` | 10 |
+| Damar sızıntısını düzelt | `correct_vessel_crosstalk` | on (only with a vessel channel) |
+| Piksel kalibrasyonu | `pixel_size_um` (sent to both modules) | none |
+| (fixed) | `clip_primary_zone_to_body` | true |
 
 ## Angiogenesis parameters in the UI
 
@@ -82,5 +97,6 @@ Needs torch, monai and the Model 1 checkpoint (skipped otherwise).
 | GET | `/api/health` | engine status |
 | GET | `/api/samples` | sample list with channel PNG URLs |
 | GET | `/api/samples/<id>/channels/<i>.png` | one channel, 8-bit |
+| POST | `/api/analyze` | `{sample_id \| upload, mode: both\|angiogenesis\|dissemination, channels, pixel_size_um, angiogenesis:{...AnalysisConfigDTO}, dissemination:{...DisseminationConfigDTO}}` |
 | POST | `/api/angiogenesis/analyze` | `{sample_id, channels:{brightfield, vasculature, tumor}, config:{...AnalysisConfigDTO}}` or `{upload:{id, channels:[dataURL...]}, ...}` |
 | GET | `/api/runs/<run_id>/<file>` | saved layers, CSV, QA PNG |
