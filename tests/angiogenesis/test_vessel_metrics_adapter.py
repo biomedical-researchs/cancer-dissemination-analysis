@@ -15,10 +15,10 @@ from __future__ import annotations
 import numpy as np
 
 from src.modules.angiogenesis.application.dtos import AnalysisConfigDTO
-from src.modules.angiogenesis.domain.models import TumorMask
 from src.modules.angiogenesis.infrastructure.metrics.vessel_metrics_adapter import (
     VesselMetricsAdapter,
 )
+from src.shared.domain.models import TumorMask
 
 
 def test_vessel_metrics_adapter_excludes_cut_border_endpoints_and_counts_sprout() -> None:

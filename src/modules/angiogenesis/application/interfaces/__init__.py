@@ -1,9 +1,11 @@
-"""Abstract service interfaces (ports) for the angiogenesis module.
+"""Abstract service interfaces for the angiogenesis module.
 
-Architectural rules:
-    - One Interface per File: Place each abstract interface (`ABC`) in its own
-      dedicated `.py` file to enable conflict-free parallel development.
-    - Depends only on this module's own `domain/`, `application/dtos/`,
-      `src/shared/`, and the Python standard library. Concrete implementations
-      belong in this module's `infrastructure/`.
+Rules:
+    - One interface (`ABC`) per file.
+    - Import only this module's `domain/` and `application/dtos.py`,
+      `src.shared.domain`, `src.shared.dtos`, and the Python standard library.
+    - Concrete classes live in this module's `infrastructure/`.
+
+The image loader, anatomy segmenter, and tumor segmenter interfaces are shared
+by every module, so they live in `src/shared/interfaces/`.
 """

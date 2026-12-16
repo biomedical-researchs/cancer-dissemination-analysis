@@ -14,8 +14,8 @@ import math
 import numpy as np
 import pytest
 
-from src.modules.angiogenesis.domain.models import AnatomyMask
 from src.modules.angiogenesis.domain.roi_expander import YolkRoiExpander
+from src.shared.domain.models import AnatomyMask
 
 
 def test_yolk_roi_expander_grows_area_with_expected_radius() -> None:

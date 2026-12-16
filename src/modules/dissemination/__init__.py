@@ -1,9 +1,10 @@
-"""Dissemination feature module (independent vertical slice).
+"""Dissemination feature module (clean skeleton).
 
-Architectural rules:
-    - Strict Module Isolation: Must NEVER import from any sibling module under
-      `src/modules/`. Any cross-module primitives must live in `src/shared/`.
-    - Clean Architecture: Keep strict inward dependencies across `domain/`,
-      `application/`, and `infrastructure/`.
-    - Standalone Execution: Run independently via `python -m src.modules.dissemination`.
+This package is empty on purpose. Phase 2 builds the new dissemination
+analysis here on top of `src/shared/`.
+
+Rules:
+    - Never import from a sibling module under `src/modules/`.
+    - Put code that both modules need in `src/shared/`.
+    - Keep inward dependencies: domain <- application <- infrastructure.
 """

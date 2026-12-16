@@ -1,9 +1,9 @@
-"""Infrastructure adapters and concrete services for the angiogenesis module.
+"""Infrastructure adapters for the angiogenesis module.
 
-Architectural rules:
-    - One Class per File: Place each concrete service class in its own dedicated
-      `.py` file to enable conflict-free parallel development.
+Rules:
+    - One concrete class per file.
     - Implements this module's own `application/interfaces/`.
-    - Must never be imported by `src/presentation/` or by sibling modules under
-      `src/modules/`.
+    - Shared adapters (TIFF loader, Model 1 segmenter, tumor segmenter) live in
+      `src/shared/infrastructure/`.
+    - Never imported by any presentation layer or by sibling modules.
 """

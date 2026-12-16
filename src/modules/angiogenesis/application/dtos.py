@@ -5,6 +5,9 @@ Why this file exists:
     `AnalyzeAngiogenesisUseCase` and carry results back out to the CLI or UI.
     Using plain DTOs keeps the Presentation layer completely decoupled from
     internal Domain services and Infrastructure libraries.
+
+`ImageSourceDTO` now lives in `src.shared.dtos`. We re-export it here so
+existing imports from this file keep working.
 """
 
 from __future__ import annotations
@@ -13,65 +16,30 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from src.shared.dtos import ImageSourceDTO
+
 if TYPE_CHECKING:
     from src.modules.angiogenesis.domain.models import (
         AnalysisRoi,
-        AnatomyMask,
-        MultichannelFishImage,
         TumorContactResult,
-        TumorMask,
         VesselMask,
         VesselTopologyResult,
     )
+    from src.shared.domain.models import (
+        AnatomyMask,
+        MultichannelFishImage,
+        TumorMask,
+    )
 
-
-@dataclass(frozen=True)
-class ImageSourceDTO:
-    """Where to load one zebrafish sample from.
-
-    Supports two convenient input styles:
-        1. A single multi-channel `.tif` stack (`stack_path`) with channel indices.
-           Set `tumor_channel=None` for a healthy control fish without cancer.
-        2. Separate 2D image files (`brightfield_path`, `vasculature_path`, and
-           optional `tumor_path`).
-    """
-
-    stack_path: Path | str | None = None
-    brightfield_channel: int = 0
-    vasculature_channel: int = 1
-    tumor_channel: int | None = 2
-    brightfield_path: Path | str | None = None
-    vasculature_path: Path | str | None = None
-    tumor_path: Path | str | None = None
-
-    def __post_init__(self) -> None:
-        has_stack = self.stack_path is not None
-        has_separate = (
-            self.brightfield_path is not None or self.vasculature_path is not None
-        )
-        if has_stack and has_separate:
-            raise ValueError(
-                "Provide either stack_path OR separate channel paths, not both."
-            )
-        if not has_stack and (
-            self.brightfield_path is None or self.vasculature_path is None
-        ):
-            raise ValueError(
-                "Provide stack_path, or both brightfield_path and vasculature_path."
-            )
-        if self.brightfield_channel < 0 or self.vasculature_channel < 0:
-            raise ValueError("Channel indices must be >= 0.")
-        if self.tumor_channel is not None and self.tumor_channel < 0:
-            raise ValueError(
-                "tumor_channel must be >= 0, or None for a healthy control fish."
-            )
-
-    @property
-    def expects_tumor(self) -> bool:
-        """Return True when the caller requested a tumor channel."""
-        if self.stack_path is not None:
-            return self.tumor_channel is not None
-        return self.tumor_path is not None
+__all__ = [
+    "AnalysisConfigDTO",
+    "AnalysisExportBundleDTO",
+    "AnalyzeAngiogenesisRequest",
+    "AnalyzeAngiogenesisResponse",
+    "AngiogenesisMetricsDTO",
+    "ExportArtifactsDTO",
+    "ImageSourceDTO",
+]
 
 
 @dataclass(frozen=True)

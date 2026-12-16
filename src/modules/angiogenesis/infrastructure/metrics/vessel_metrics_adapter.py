@@ -22,7 +22,8 @@ from src.modules.angiogenesis.application.dtos import AnalysisConfigDTO
 from src.modules.angiogenesis.application.interfaces.vessel_metric_engine import (
     VesselMetricEngineInterface,
 )
-from src.modules.angiogenesis.domain.models import TumorMask, VesselTopologyResult
+from src.modules.angiogenesis.domain.models import VesselTopologyResult
+from src.shared.domain.models import TumorMask
 
 
 class VesselMetricsAdapter(VesselMetricEngineInterface):

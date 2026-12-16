@@ -1,1 +1,1 @@
-"""Image segmentation adapters for the angiogenesis module."""
+"""Vessel segmentation adapters for the angiogenesis module."""

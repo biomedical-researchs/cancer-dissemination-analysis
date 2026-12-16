@@ -17,7 +17,8 @@ import math
 import numpy as np
 from scipy import ndimage
 
-from src.modules.angiogenesis.domain.models import AnalysisRoi, AnatomyMask
+from src.modules.angiogenesis.domain.models import AnalysisRoi
+from src.shared.domain.models import AnatomyMask
 
 
 class YolkRoiExpander:

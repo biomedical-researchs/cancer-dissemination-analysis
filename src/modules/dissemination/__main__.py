@@ -1,30 +1,20 @@
-"""Standalone entry point and composition root for the dissemination module.
+"""Standalone entry point for `python -m src.modules.dissemination`.
 
-Run independently via:
-    python -m src.modules.dissemination
-
-Architectural rule:
-    Standalone composition root for running this module independently without
-    the web layer (`src/presentation/`). Must never import from sibling modules
-    under `src/modules/`.
+This is a placeholder. Phase 2 will wire the real dissemination use case here.
 """
 
-import logging
+from __future__ import annotations
 
-import config
-
-logging.basicConfig(
-    level=config.LOG_LEVEL,
-    format=config.LOG_FORMAT,
-    datefmt=config.LOG_DATE_FORMAT,
-)
-logger = logging.getLogger("cancer_dissemination_analysis.dissemination")
+import sys
+from collections.abc import Sequence
 
 
-def main() -> None:
-    """Wire module dependencies and start the dissemination module standalone."""
-    logger.info("Dissemination module entry point initialized.")
+def main(argv: Sequence[str] | None = None) -> int:
+    """Print a short notice and exit with success."""
+    _ = argv
+    print("The dissemination module is not built yet. It arrives in Phase 2.")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main(sys.argv[1:]))
