@@ -1,30 +1,10 @@
-"""Standalone entry point and composition root for the angiogenesis module.
+"""Standalone entry point for `python -m src.modules.angiogenesis`."""
 
-Run independently via:
-    python -m src.modules.angiogenesis
+from __future__ import annotations
 
-Architectural rule:
-    Standalone composition root for running this module independently without
-    the web layer (`src/presentation/`). Must never import from sibling modules
-    under `src/modules/`.
-"""
+import sys
 
-import logging
-
-import config
-
-logging.basicConfig(
-    level=config.LOG_LEVEL,
-    format=config.LOG_FORMAT,
-    datefmt=config.LOG_DATE_FORMAT,
-)
-logger = logging.getLogger("cancer_dissemination_analysis.angiogenesis")
-
-
-def main() -> None:
-    """Wire module dependencies and start the angiogenesis module standalone."""
-    logger.info("Angiogenesis module entry point initialized.")
-
+from src.modules.angiogenesis.composition_root import main
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main(sys.argv[1:]))

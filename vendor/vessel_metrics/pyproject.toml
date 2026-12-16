@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vessel-metrics"
+version = "0.1.0"
+description = "Vendored 2D vascular architecture analysis library from mcgarrysd/vessel_metrics with Python 3.11+/NumPy 2.x compatibility."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "scipy",
+    "scikit-image",
+    "opencv-python-headless",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["vessel_metrics*"]

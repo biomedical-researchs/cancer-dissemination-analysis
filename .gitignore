@@ -22,6 +22,12 @@ data/test_results/*
 !data/test_results/.gitkeep
 outputs/
 
+# --- Temp & packaging artifacts ---
+repomix-output*.xml
+*.zip
+*.egg-info/
+build/
+
 # --- Model weights (stored on Google Drive, never in git) ---
 *.pt
 *.pt.tmp
