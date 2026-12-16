@@ -257,6 +257,7 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;bac
 .paired-strip b{font-weight:600;color:var(--ink)}
 .paired-strip a{color:var(--ink);text-underline-offset:3px}
 .switch:disabled{opacity:.4;cursor:not-allowed}
+.note.caution{border-color:#F5C26B;background:#FFF4DE}
 .links{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:14px;font-size:12.5px}
 .links a{color:var(--ink);text-underline-offset:3px}
 .links .faint{margin-left:auto;font-size:11px}
@@ -425,6 +426,16 @@ function issues(){
     out.push({k: used[ch], conflict:true, msg:`Kanal ${ch} hem ${used[ch].map(k=>ROW_META[k].label).join(" hem ")} için seçili. Her kanal tek satırda kullanılabilir.`});
   if (S.pxErr) out.push({k:"px", msg:S.pxErr});
   if (!ENGINE.python) out.push({k:"engine", msg:"Analiz Python motoru gerektirir. Depo klasöründe: venv/bin/python -m src.presentation.web"});
+  return out;
+}
+
+/* Engellemeyen ama sonucu bozabilecek durumlar */
+function cautions(){
+  const out = [], m = S.map;
+  if (!S.img || S.view === "angiogenesis" || m.tumor == null || m.vessel != null) return out;
+  const used = [m.bf, m.tumor].filter(v => v != null);
+  const spare = S.img.planes.map((_, i) => i).filter(i => !used.includes(i));
+  if (spare.length) out.push({k:"vessel", msg:`Damar kanalı seçilmedi, ama görüntüde kullanılmayan kanal var (Kanal ${spare.join(", ")}). Damar kanalı olmadan damar sızıntısı tümör kanalından çıkarılamaz; damar sinyali sızan görüntülerde yayılan hücre sayısı olduğundan çok yüksek çıkar (örn. MDA-MB231 2. gün: 47 yerine 621). Damar kanalını eşleyin.`});
   return out;
 }
 
@@ -791,7 +802,7 @@ function channelRow(k){
   for (let i=0;i<n;i++) opts += `<option value="${i}" ${val===i?"selected":""}>Kanal ${i} · ${esc(names[i]||"")}</option>`;
   if (k !== "bf") opts += `<option value="none" ${val==null?"selected":""}>Yok</option>`;
   return `<div class="map-row">
-    <label><span class="dot" style="background:${ROW_META[k].color}"></span><span>${ROW_META[k].label}<small>${req ? "zorunlu" : "isteğe bağlı"}</small></span></label>
+    <label><span class="dot" style="background:${ROW_META[k].color}"></span><span>${ROW_META[k].label}<small>${req ? "zorunlu" : (k === "vessel" && S.view === "dissemination" ? "sızıntı düzeltmesi için önerilir" : "isteğe bağlı")}</small></span></label>
     <select class="select ${bad?"bad":""}" style="height:32px;font-size:12.5px" onchange="setMap('${k}', this.value)" ${S.img?"":"disabled"}>${opts}</select>
   </div>`;
 }
@@ -840,6 +851,7 @@ function assayPanel(){
       <h3>Numune ve kanal eşleme</h3>
       ${channelRow("bf")}${channelRow("vessel")}${channelRow("tumor")}
       ${iss.filter(x=>x.k!=="px").map(x=>`<div class="note" style="margin-top:10px">${ICON.warn}<span>${x.msg}</span></div>`).join("")}
+      ${cautions().map(x=>`<div class="note caution" style="margin-top:10px">${ICON.warn}<span>${x.msg}</span></div>`).join("")}
       <div class="field"><label>Piksel kalibrasyonu (µm/px)</label>
         <input class="input num ${S.pxErr?"bad":""}" style="font-size:13px" inputmode="decimal" placeholder="İsteğe bağlı (ör. 0.2108)" value="${esc(S.pxInput)}" onchange="setPx(this.value)">
         <p class="hint ${S.pxErr?"err":""}">${S.pxErr || (S.px ? (S.pxAuto ? `Görüntüdeki 200 µm ölçek çubuğundan okundu; sonuçlar µm biriminde.` : `Sonuçlar mikrometre (µm) biriminde hesaplanır.`) : `Boş bırakılırsa sonuçlar piksel (px) biriminde hesaplanır.`)}</p>

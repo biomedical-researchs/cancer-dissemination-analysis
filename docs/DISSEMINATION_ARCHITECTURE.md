@@ -55,6 +55,9 @@ Shared pieces it uses: `TiffImageLoader`, `MonaiAnatomySegmenter` (Model 1),
    cell on a vessel is much brighter than `k * vessel`, so it stays.
    Without this step the XePhIR MDA-MB231 stacks gave 470–620 "cells" (every
    vessel segment); with it they give 32–47, matching what is visible.
+   When no vessel channel is given, the step cannot run: the result carries a
+   warning (CSV, CLI summary, web UI), and the web UI also warns before the run
+   when an unused channel is left unmapped.
 3. **Tumor segmentation** (`DisseminationTumorSegmenter`). See section 4.
 4. **The four metrics** (`DisseminationCalculator`). See section 3.
 5. **Export**: `dissemination_metrics.csv` (one row per fish) and a 3-panel QA PNG.

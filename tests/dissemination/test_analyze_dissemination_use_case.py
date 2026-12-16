@@ -151,3 +151,13 @@ def test_csv_overlay_exporter_writes_row_and_png(tmp_path: Path):
     _use_case(CsvOverlayExporter()).execute(_request(output_dir=tmp_path))
     with resp.artifacts.csv_path.open(encoding="utf-8") as fh:
         assert len(list(csv.DictReader(fh))) == 1
+
+
+def test_missing_vessel_channel_adds_a_bleed_through_warning():
+    """Without a vessel channel the correction cannot run; the result must say so."""
+    resp = _use_case().execute(_request())
+    assert any("No vessel channel" in w for w in resp.warnings)
+    off = _use_case().execute(_request(correct_vessel_crosstalk=False))
+    assert not any("No vessel channel" in w for w in off.warnings)
+    with_vessels = _use_case(loader=FakeLoader(with_vessels=True)).execute(_request())
+    assert not any("No vessel channel" in w for w in with_vessels.warnings)
