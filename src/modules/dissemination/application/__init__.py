@@ -1,7 +1,1 @@
-"""Application layer for the dissemination module.
-
-Dependency rule:
-    Depends only on this module's own `domain/`, `src/shared/`, and the Python
-    standard library. Must not import from `infrastructure/`, `src/presentation/`,
-    or any sibling module under `src/modules/`.
-"""
+"""Application layer for the dissemination module (empty until Phase 2)."""

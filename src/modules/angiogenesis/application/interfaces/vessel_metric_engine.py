@@ -6,7 +6,8 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
 from src.modules.angiogenesis.application.dtos import AnalysisConfigDTO
-from src.modules.angiogenesis.domain.models import TumorMask, VesselTopologyResult
+from src.modules.angiogenesis.domain.models import VesselTopologyResult
+from src.shared.domain.models import TumorMask
 
 if TYPE_CHECKING:
     import numpy as np

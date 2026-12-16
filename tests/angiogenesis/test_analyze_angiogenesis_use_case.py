@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from src.modules.angiogenesis.application.dtos import (
     AnalysisConfigDTO,
@@ -19,17 +20,8 @@ from src.modules.angiogenesis.application.dtos import (
     ExportArtifactsDTO,
     ImageSourceDTO,
 )
-from src.modules.angiogenesis.application.interfaces.anatomy_segmenter import (
-    AnatomySegmenterInterface,
-)
-from src.modules.angiogenesis.application.interfaces.image_loader import (
-    ImageLoaderInterface,
-)
 from src.modules.angiogenesis.application.interfaces.result_exporter import (
     ResultExporterInterface,
-)
-from src.modules.angiogenesis.application.interfaces.tumor_segmenter import (
-    TumorSegmenterInterface,
 )
 from src.modules.angiogenesis.application.interfaces.vessel_metric_engine import (
     VesselMetricEngineInterface,
@@ -40,22 +32,30 @@ from src.modules.angiogenesis.application.interfaces.vessel_segmenter import (
 from src.modules.angiogenesis.application.use_cases.analyze_angiogenesis import (
     AnalyzeAngiogenesisUseCase,
 )
-from src.modules.angiogenesis.domain.models import (
+from src.modules.angiogenesis.domain.models import VesselTopologyResult
+from src.shared.domain.models import (
     AnatomyMask,
     MultichannelFishImage,
+    PreparedSpecimen,
     TumorMask,
-    VesselTopologyResult,
 )
+from src.shared.interfaces.anatomy_segmenter import AnatomySegmenterInterface
+from src.shared.interfaces.image_loader import ImageLoaderInterface
+from src.shared.interfaces.tumor_segmenter import TumorSegmenterInterface
 
 
 class FakeImageLoader(ImageLoaderInterface):
-    """Return synthetic 2D arrays purely from memory."""
+    """Return synthetic 2D arrays purely from memory and count calls."""
+
+    def __init__(self) -> None:
+        self.call_count = 0
 
     def load(
         self,
         source: ImageSourceDTO,
         pixel_size_um: float | None = None,
     ) -> MultichannelFishImage:
+        self.call_count += 1
         bf = np.full((60, 80), 180, dtype=np.uint8)
         vasc = np.zeros((60, 80), dtype=np.uint8)
         tumor = np.zeros((60, 80), dtype=np.uint8) if source.expects_tumor else None
@@ -68,9 +68,13 @@ class FakeImageLoader(ImageLoaderInterface):
 
 
 class FakeAnatomySegmenter(AnatomySegmenterInterface):
-    """Return a fixed rectangular fish body and central yolk sac."""
+    """Return a fixed rectangular fish body and central yolk sac, and count calls."""
+
+    def __init__(self) -> None:
+        self.call_count = 0
 
     def segment(self, brightfield: np.ndarray) -> AnatomyMask:
+        self.call_count += 1
         h, w = brightfield.shape
         whole = np.zeros((h, w), dtype=bool)
         whole[10:50, 10:70] = True
@@ -283,3 +287,75 @@ def test_use_case_warns_when_tumor_channel_has_zero_roi_pixels() -> None:
     assert response.metrics.tumor_vessel_contact_ratio is None
     assert len(response.warnings) == 1
     assert "0 pixels" in response.warnings[0]
+
+
+def _build_use_case(
+    image_loader: FakeImageLoader,
+    anatomy_segmenter: FakeAnatomySegmenter,
+    exporter: FakeResultExporter,
+) -> AnalyzeAngiogenesisUseCase:
+    """Wire a use case from in-memory fakes."""
+    return AnalyzeAngiogenesisUseCase(
+        image_loader=image_loader,
+        anatomy_segmenter=anatomy_segmenter,
+        vessel_segmenter=FakeVesselSegmenter(),
+        tumor_segmenter=FakeTumorSegmenter(empty=False),
+        vessel_metric_engine=FakeVesselMetricEngine(),
+        result_exporter=exporter,
+    )
+
+
+def test_execute_prepared_matches_execute_without_loading_or_model1() -> None:
+    """`execute_prepared` gives the same response as `execute` and skips loading and Model 1."""
+    request = AnalyzeAngiogenesisRequest(
+        fish_id="prepared_fish",
+        image_source=ImageSourceDTO(stack_path="in_memory_prepared.tif"),
+        config=AnalysisConfigDTO(pixel_size_um=1.5, contact_margin_px=0),
+    )
+
+    # Reference run through the standalone `execute(...)` path.
+    standalone_loader = FakeImageLoader()
+    standalone_anatomy = FakeAnatomySegmenter()
+    standalone_exporter = FakeResultExporter()
+    standalone = _build_use_case(standalone_loader, standalone_anatomy, standalone_exporter)
+    expected = standalone.execute(request)
+    assert standalone_loader.call_count == 1
+    assert standalone_anatomy.call_count == 1
+
+    # Prepare the specimen outside the use case, as a unified pipeline would.
+    prep_image = FakeImageLoader().load(request.image_source, pixel_size_um=1.5)
+    prep_anatomy = FakeAnatomySegmenter().segment(prep_image.brightfield)
+    specimen = PreparedSpecimen(fish_image=prep_image, anatomy=prep_anatomy)
+
+    unused_loader = FakeImageLoader()
+    unused_anatomy = FakeAnatomySegmenter()
+    prepared_exporter = FakeResultExporter()
+    prepared = _build_use_case(unused_loader, unused_anatomy, prepared_exporter)
+    actual = prepared.execute_prepared(request, specimen)
+
+    assert actual == expected
+    assert unused_loader.call_count == 0
+    assert unused_anatomy.call_count == 0
+    assert len(prepared_exporter.exported_bundles) == 1
+    assert prepared_exporter.exported_bundles[0].fish_image is prep_image
+    assert prepared_exporter.exported_bundles[0].anatomy is prep_anatomy
+
+
+def test_execute_prepared_rejects_specimen_without_vasculature() -> None:
+    """A specimen with only a tumor channel cannot be used for angiogenesis."""
+    bf = np.full((60, 80), 180, dtype=np.uint8)
+    tumor = np.zeros((60, 80), dtype=np.uint8)
+    fish_image = MultichannelFishImage(brightfield=bf, vasculature=None, tumor=tumor)
+    anatomy = FakeAnatomySegmenter().segment(bf)
+    specimen = PreparedSpecimen(fish_image=fish_image, anatomy=anatomy)
+
+    request = AnalyzeAngiogenesisRequest(
+        fish_id="no_vessel_fish",
+        image_source=ImageSourceDTO(stack_path="x.tif", vasculature_channel=None),
+    )
+    use_case = _build_use_case(
+        FakeImageLoader(), FakeAnatomySegmenter(), FakeResultExporter()
+    )
+
+    with pytest.raises(ValueError, match="vasculature"):
+        use_case.execute_prepared(request, specimen)

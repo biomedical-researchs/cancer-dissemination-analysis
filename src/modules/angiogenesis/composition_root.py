@@ -1,14 +1,15 @@
 """Single dependency-injection wiring point for the angiogenesis module.
 
 Why this file exists:
-    In Clean Architecture, neither the Use Case nor the CLI is allowed to create
-    concrete Infrastructure adapters on its own. `composition_root.py` is the
-    single place where we choose concrete adapters (`TiffImageLoader`,
-    `MonaiAnatomySegmenter`, `TubularVesselSegmenter`, `AdaptiveTumorSegmenter`,
-    `VesselMetricsAdapter`, and `CsvOverlayExporter` / `NullExporter`), configure
-    their implementation tuning parameters, wire them into
-    `AnalyzeAngiogenesisUseCase`, and hand the ready Use Case to
-    `presentation/cli.py`.
+    In Clean Architecture, neither the Use Case nor the CLI creates concrete
+    Infrastructure adapters on its own. This file is the one place where we:
+        - pick the shared adapters from `src.shared.infrastructure`
+          (`TiffImageLoader`, `MonaiAnatomySegmenter`, `AdaptiveTumorSegmenter`),
+        - pick the angiogenesis adapters (`TubularVesselSegmenter`,
+          `VesselMetricsAdapter`, `CsvOverlayExporter` / `NullExporter`),
+        - set their tuning values,
+        - wire them into `AnalyzeAngiogenesisUseCase`, and
+        - hand the ready Use Case to `presentation/cli.py`.
 """
 
 from __future__ import annotations
@@ -26,34 +27,26 @@ from src.modules.angiogenesis.infrastructure.exporters.csv_overlay_exporter impo
     CsvOverlayExporter,
 )
 from src.modules.angiogenesis.infrastructure.exporters.null_exporter import NullExporter
-from src.modules.angiogenesis.infrastructure.loaders.tiff_image_loader import (
-    TiffImageLoader,
-)
 from src.modules.angiogenesis.infrastructure.metrics.vessel_metrics_adapter import (
     VesselMetricsAdapter,
-)
-from src.modules.angiogenesis.infrastructure.segmenters.adaptive_tumor_segmenter import (
-    AdaptiveTumorSegmenter,
-)
-from src.modules.angiogenesis.infrastructure.segmenters.monai_anatomy_segmenter import (
-    MonaiAnatomySegmenter,
 )
 from src.modules.angiogenesis.infrastructure.segmenters.tubular_vessel_segmenter import (
     TubularVesselSegmenter,
 )
 from src.modules.angiogenesis.presentation.cli import run_cli
+from src.shared.infrastructure.loaders.tiff_image_loader import TiffImageLoader
+from src.shared.infrastructure.segmenters.adaptive_tumor_segmenter import (
+    AdaptiveTumorSegmenter,
+)
+from src.shared.infrastructure.segmenters.monai_anatomy_segmenter import (
+    MonaiAnatomySegmenter,
+)
 
 
 def resolve_default_checkpoint_path() -> Path:
-    """Locate `shared/models/model1_best.pt` relative to the workspace root."""
+    """Return the single local Model 1 checkpoint: `shared/models/model1_best.pt`."""
     repo_root = Path(__file__).resolve().parents[3]
-    primary = repo_root / "shared" / "models" / "model1_best.pt"
-    if primary.is_file():
-        return primary
-    fallback = repo_root / "src" / "shared" / "models" / "model1_best.pt"
-    if fallback.is_file():
-        return fallback
-    return primary
+    return repo_root / "shared" / "models" / "model1_best.pt"
 
 
 def build_analyze_angiogenesis_use_case(

@@ -60,10 +60,37 @@ def test_domain_and_application_layers_use_stdlib_and_shared_only():
 def test_shared_is_stdlib_only_and_independent_of_modules():
     bad = []
     for path in py_files(SRC / "shared"):
+        rel = path.relative_to(SRC / "shared")
+        sublayer = rel.parts[0]
         for name in imports(path):
-            if name.split(".")[0] in STDLIB or name.startswith("src.shared"):
+            top = name.split(".")[0]
+
+            # 1. src/shared/ NEVER imports feature modules or presentation.
+            if name.startswith("src.modules") or name.startswith("src.presentation"):
+                bad.append(f"{path.relative_to(ROOT)} imports {name}")
+                continue
+
+            # 2. shared/infrastructure/ is allowed to use ML/imaging libraries.
+            if sublayer == "infrastructure":
+                continue
+
+            # 3. Non-infrastructure shared files must NEVER import shared.infrastructure.
+            if name.startswith("src.shared.infrastructure"):
+                bad.append(f"{path.relative_to(ROOT)} imports {name}")
+                continue
+
+            # 4. shared/domain/ and shared/interfaces/ allow stdlib, numpy, and src.shared.
+            if sublayer in {"domain", "interfaces"}:
+                if top in STDLIB or top == "numpy" or name.startswith("src.shared"):
+                    continue
+                bad.append(f"{path.relative_to(ROOT)} imports {name}")
+                continue
+
+            # 5. Root shared files (dtos.py, exceptions.py, __init__.py) stay pure stdlib.
+            if top in STDLIB or name.startswith("src.shared"):
                 continue
             bad.append(f"{path.relative_to(ROOT)} imports {name}")
+
     assert not bad, "\n".join(bad)
 
 
