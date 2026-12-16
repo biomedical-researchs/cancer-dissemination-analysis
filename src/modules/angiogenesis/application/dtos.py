@@ -110,10 +110,16 @@ class AngiogenesisMetricsDTO:
 
 @dataclass(frozen=True)
 class ExportArtifactsDTO:
-    """Paths of saved CSV and QA overlay files produced by an exporter."""
+    """Paths of saved CSV and QA overlay files produced by an exporter.
+
+    `layer_paths` maps a layer name (for example `"vessels_roi"`) to a saved
+    mask PNG or JSON file. Only the web UI exporter fills it; it stays empty
+    for CLI and in-memory runs.
+    """
 
     csv_path: Path | None = None
     overlay_png_path: Path | None = None
+    layer_paths: dict[str, Path] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
