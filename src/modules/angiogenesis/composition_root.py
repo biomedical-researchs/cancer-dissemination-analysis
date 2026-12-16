@@ -23,10 +23,16 @@ from src.modules.angiogenesis.application.use_cases.analyze_angiogenesis import 
 )
 from src.modules.angiogenesis.domain.roi_expander import YolkRoiExpander
 from src.modules.angiogenesis.domain.tumor_contact import TumorVesselContactCalculator
+from src.modules.angiogenesis.infrastructure.exporters.composite_exporter import (
+    CompositeExporter,
+)
 from src.modules.angiogenesis.infrastructure.exporters.csv_overlay_exporter import (
     CsvOverlayExporter,
 )
 from src.modules.angiogenesis.infrastructure.exporters.null_exporter import NullExporter
+from src.modules.angiogenesis.infrastructure.exporters.ui_layer_exporter import (
+    UiLayerExporter,
+)
 from src.modules.angiogenesis.infrastructure.metrics.vessel_metrics_adapter import (
     VesselMetricsAdapter,
 )
@@ -61,6 +67,7 @@ def build_analyze_angiogenesis_use_case(
     max_vessel_hole_area_px: int = 25,
     min_tumor_object_px: int = 15,
     skeleton_prune_px: int = 5,
+    export_ui_layers: bool = False,
 ) -> AnalyzeAngiogenesisUseCase:
     """Wire all concrete Infrastructure adapters into `AnalyzeAngiogenesisUseCase`."""
     resolved_ckpt = (
@@ -73,6 +80,11 @@ def build_analyze_angiogenesis_use_case(
         if enable_disk_export
         else NullExporter()
     )
+    if export_ui_layers:
+        # Web UI: also save every mask as a PNG layer for the viewer.
+        exporter = CompositeExporter(
+            [exporter, UiLayerExporter(default_output_dir=default_output_dir)]
+        )
 
     return AnalyzeAngiogenesisUseCase(
         image_loader=TiffImageLoader(),
