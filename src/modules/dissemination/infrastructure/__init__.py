@@ -1,1 +1,1 @@
-"""Infrastructure layer for the dissemination module (empty until Phase 2)."""
+"""Infrastructure adapters for the dissemination module."""

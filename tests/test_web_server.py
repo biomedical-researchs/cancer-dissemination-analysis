@@ -36,6 +36,10 @@ class FakeService:
         self.payloads.append(payload)
         return {"metrics": {"vessel_density": 0.25}}
 
+    def analyze_specimen(self, payload):
+        self.payloads.append(payload)
+        return {"modules_run": ["angiogenesis", "dissemination"], "mode": payload.get("mode")}
+
     def run_file(self, run_id, rel_path):
         return self.run_dir / rel_path
 
@@ -99,3 +103,11 @@ def test_analyze_passes_payload_and_maps_client_errors_to_400(server):
 
     status, body = _post(base + "/api/angiogenesis/analyze", b"{not json")
     assert status == 400
+
+
+def test_combined_analyze_route(server):
+    base, service = server
+    body = json.dumps({"sample_id": "fish_a", "mode": "both"}).encode()
+    status, data = _post(base + "/api/analyze", body)
+    assert status == 200 and data["modules_run"] == ["angiogenesis", "dissemination"]
+    assert service.payloads[-1]["mode"] == "both"

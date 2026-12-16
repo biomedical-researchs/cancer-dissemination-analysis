@@ -1,1 +1,1 @@
-"""Application layer for the dissemination module (empty until Phase 2)."""
+"""Application layer: DTOs, interfaces and the AnalyzeDisseminationUseCase."""

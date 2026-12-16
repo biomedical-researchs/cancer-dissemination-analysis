@@ -12,7 +12,8 @@ Endpoints:
     GET  /api/health                         engine status
     GET  /api/samples                        sample list (shared/data/xephir)
     GET  /api/samples/<id>/channels/<i>.png  one channel as an 8-bit PNG
-    POST /api/angiogenesis/analyze           run the angiogenesis Use Case
+    POST /api/analyze                        run angiogenesis and/or dissemination (one Model 1 pass)
+    POST /api/angiogenesis/analyze           angiogenesis only (original endpoint)
     GET  /api/runs/<run_id>/<path>           files saved by a run (layers, CSV, QA PNG)
 """
 
@@ -38,6 +39,7 @@ class WebService(Protocol):
     def list_samples(self) -> list[dict[str, Any]]: ...
     def channel_png(self, sample_id: str, index: int) -> bytes: ...
     def analyze_angiogenesis(self, payload: dict[str, Any]) -> dict[str, Any]: ...
+    def analyze_specimen(self, payload: dict[str, Any]) -> dict[str, Any]: ...
     def run_file(self, run_id: str, rel_path: str) -> Path: ...
 
 
@@ -132,6 +134,9 @@ def make_handler(service: WebService, static_dir: Path) -> type[BaseHTTPRequestH
                 if route == "/api/angiogenesis/analyze":
                     with analysis_lock:
                         self._send_json(service.analyze_angiogenesis(payload))
+                elif route == "/api/analyze":
+                    with analysis_lock:
+                        self._send_json(service.analyze_specimen(payload))
                 else:
                     self._send_error_json(HTTPStatus.NOT_FOUND, "Bilinmeyen adres.")
             except (ClientError, ValueError, json.JSONDecodeError) as exc:
