@@ -1,1 +1,1 @@
-"""Presentation layer for the dissemination module (empty until Phase 2)."""
+"""Command-line interface for the dissemination module."""

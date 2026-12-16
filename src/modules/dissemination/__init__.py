@@ -1,7 +1,8 @@
-"""Dissemination feature module (clean skeleton).
+"""Dissemination feature module.
 
-This package is empty on purpose. Phase 2 builds the new dissemination
-analysis here on top of `src/shared/`.
+Measures how far injected cancer cells spread away from the primary tumor in a
+zebrafish larva. It follows the same Clean Architecture layers as the
+angiogenesis module and talks to it only through `src/shared/`.
 
 Rules:
     - Never import from a sibling module under `src/modules/`.

@@ -46,7 +46,9 @@ def test_domain_and_application_layers_use_stdlib_and_shared_only():
                     top = name.split(".")[0]
                     if top in STDLIB or name == "src.shared" or name.startswith("src.shared."):
                         continue
-                    if module == "angiogenesis" and (
+                    # Both feature modules follow the same standard: numpy/scipy for the
+                    # domain math, numpy type hints in the application layer.
+                    if module in {"angiogenesis", "dissemination"} and (
                         (layer == "domain" and top in {"numpy", "scipy"})
                         or (layer == "application" and top == "numpy")
                     ):
