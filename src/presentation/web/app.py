@@ -244,9 +244,29 @@ class AppService:
             raise ClientError("Aynı kanal birden fazla satırda seçilmiş.")
         return ch
 
+    @staticmethod
+    def _check_mode(mode: str, ch: dict[str, int | None]) -> None:
+        if mode == "angiogenesis" and ch["vasculature"] is None:
+            raise ClientError("Damarlanma analizi için damar kanalı seçilmeli.")
+        if mode == "dissemination" and ch["tumor"] is None:
+            raise ClientError("Yayılım analizi için tümör kanalı seçilmeli.")
+
+    def _check_channel_range(self, sample_id: str, ch: dict[str, int | None]) -> None:
+        n = int(self._stack(sample_id).shape[0])
+        names = {"brightfield": "Normal ışık", "vasculature": "Damar", "tumor": "Tümör"}
+        for key, idx in ch.items():
+            if idx is not None and idx >= n:
+                raise ClientError(
+                    f"{names[key]} için seçilen Kanal {idx} bu görüntüde yok; "
+                    f"görüntüde {n} kanal var (Kanal 0–{n - 1})."
+                )
+
     def _run(self, payload: dict[str, Any], mode: str, angio_cfg: AnalysisConfigDTO,
              dissem_cfg: DisseminationConfigDTO, pixel_size_um: float | None):
         ch = self._channels(payload)
+        self._check_mode(mode, ch)
+        if not payload.get("upload"):
+            self._check_channel_range(str(payload.get("sample_id") or ""), ch)
         run_id = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
         run_dir = OUTPUT_DIR / "runs" / run_id
         run_dir.mkdir(parents=True, exist_ok=True)
@@ -269,8 +289,8 @@ class AppService:
                 angiogenesis_config=angio_cfg, dissemination_config=dissem_cfg,
                 pixel_size_um=pixel_size_um, output_dir=run_dir,
             ))
-        except ValueError as exc:
-            raise ClientError(str(exc)) from exc
+        except (ValueError, IndexError) as exc:
+            raise ClientError(f"Analiz yapılamadı: {exc}") from exc
         elapsed = time.perf_counter() - started
         self._prune_runs()
 
