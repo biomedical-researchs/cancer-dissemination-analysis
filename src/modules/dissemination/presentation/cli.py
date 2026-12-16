@@ -137,19 +137,43 @@ def format_summary_table(responses: Sequence[AnalyzeDisseminationResponse]) -> s
     return "\n".join(out)
 
 
+# Errors caused by the input (missing file, wrong channel, unreadable image).
+# They are reported per fish so one bad file does not stop a batch.
+INPUT_ERRORS = (FileNotFoundError, ValueError, IndexError, OSError)
+
+
 def run_cli(
     use_case: AnalyzeDisseminationUseCase,
     argv: Sequence[str] | None = None,
+    failures: list[tuple[str, str]] | None = None,
 ) -> list[AnalyzeDisseminationResponse]:
-    args = build_arg_parser().parse_args(list(argv) if argv is not None else None)
+    """Run every request; a failing fish is reported and skipped.
+
+    `failures` (optional) collects `(fish_id, message)` for each skipped fish.
+    """
+    parser = build_arg_parser()
+    args = parser.parse_args(list(argv) if argv is not None else None)
+    try:
+        requests = _build_requests_from_args(args)
+    except INPUT_ERRORS as exc:
+        parser.error(str(exc))          # prints usage + message, exits with code 2
+    failed = failures if failures is not None else []
     responses: list[AnalyzeDisseminationResponse] = []
-    for req in _build_requests_from_args(args):
+    for req in requests:
         print(f"Analyzing {req.fish_id}...")
-        resp = use_case.execute(req)
+        try:
+            resp = use_case.execute(req)
+        except INPUT_ERRORS as exc:
+            failed.append((req.fish_id, str(exc)))
+            print(f"  [ERROR] {req.fish_id}: {exc}")
+            continue
         responses.append(resp)
         if resp.artifacts.overlay_png_path is not None:
             print(f"  Saved overlay -> {resp.artifacts.overlay_png_path}")
-    print(format_summary_table(responses))
+    if responses:
+        print(format_summary_table(responses))
+    if failed:
+        print(f"{len(failed)} fish skipped because of errors: {', '.join(f for f, _ in failed)}")
     if responses and responses[-1].artifacts.csv_path is not None:
         print(f"Metrics CSV -> {responses[-1].artifacts.csv_path}")
     return responses

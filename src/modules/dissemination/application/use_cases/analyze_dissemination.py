@@ -106,6 +106,14 @@ class AnalyzeDisseminationUseCase:
         if cfg.correct_vessel_crosstalk and fish_image.vasculature is not None:
             k = self._crosstalk.estimate(tumor_channel, fish_image.vasculature, whole_fish)
             tumor_channel = self._crosstalk.correct(tumor_channel, fish_image.vasculature, k)
+        elif cfg.correct_vessel_crosstalk:
+            # Without the vessel channel the bleed-through cannot be removed. On stacks
+            # where vessels leak into the tumor channel this inflates the foci count
+            # (XePhIR MDA-MB231 2 dpi: 47 foci with the vessel channel, 621 without).
+            warnings.append(
+                "No vessel channel: vessel bleed-through could not be removed from the tumor "
+                "channel. If the stack has a vessel channel, map it to get a correct foci count."
+            )
         tumor_mask = np.asarray(
             self._tumor_segmenter.segment(tumor=tumor_channel, whole_fish_mask=whole_fish),
             dtype=bool,

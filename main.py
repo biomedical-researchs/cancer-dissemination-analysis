@@ -163,21 +163,43 @@ def format_summary(responses: Sequence[AnalyzeSpecimenResponse]) -> str:
             f"{_n(d.max_dissemination_distance_px if d else None, 0):>7}"
         )
         rows.extend(f"  [NOTE] {r.fish_id}: {n}" for n in r.notes)
+        for module in (r.angiogenesis, r.dissemination):
+            if module is not None:
+                rows.extend(f"  [WARNING] {r.fish_id}: {w}" for w in module.warnings)
     rows.append(line)
     return "\n".join(rows)
 
 
+# Errors caused by the input (missing file, wrong channel, mode without its
+# channel, unreadable image). Reported per fish so one bad file does not stop a batch.
+INPUT_ERRORS = (FileNotFoundError, ValueError, IndexError, OSError)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    """Run every fish; return 0 on success, 1 if any fish failed, 2 for bad arguments."""
     logging.basicConfig(level=config.LOG_LEVEL, format=config.LOG_FORMAT, datefmt=config.LOG_DATE_FORMAT)
-    args = build_arg_parser().parse_args(list(argv) if argv is not None else None)
+    parser = build_arg_parser()
+    args = parser.parse_args(list(argv) if argv is not None else None)
+    try:
+        requests = build_requests(args)
+    except INPUT_ERRORS as exc:
+        parser.error(str(exc))          # prints usage + message, exits with code 2
     use_case = build_analyze_specimen_use_case(device=args.device)
-    responses = []
-    for request in build_requests(args):
+    responses, failed = [], []
+    for request in requests:
         print(f"Analyzing {request.fish_id} (mode: {request.mode})...")
-        responses.append(use_case.execute(request))
-    print(format_summary(responses))
-    if responses and responses[-1].summary_csv_path:
-        print(f"Specimen summary -> {responses[-1].summary_csv_path}")
+        try:
+            responses.append(use_case.execute(request))
+        except INPUT_ERRORS as exc:
+            failed.append(request.fish_id)
+            print(f"  [ERROR] {request.fish_id}: {exc}")
+    if responses:
+        print(format_summary(responses))
+        if responses[-1].summary_csv_path:
+            print(f"Specimen summary -> {responses[-1].summary_csv_path}")
+    if failed:
+        print(f"{len(failed)} fish skipped because of errors: {', '.join(failed)}")
+        return 1
     return 0
 
 

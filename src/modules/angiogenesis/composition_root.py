@@ -114,8 +114,9 @@ def build_analyze_angiogenesis_use_case(
 def main(argv: Sequence[str] | None = None) -> int:
     """Build the wired Use Case and pass it to the Presentation CLI."""
     use_case = build_analyze_angiogenesis_use_case(enable_disk_export=True)
-    run_cli(use_case=use_case, argv=argv)
-    return 0
+    failures: list[tuple[str, str]] = []
+    run_cli(use_case=use_case, argv=argv, failures=failures)
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":
