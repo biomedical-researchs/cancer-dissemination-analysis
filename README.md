@@ -61,6 +61,11 @@ venv/bin/python main.py --brightfield-path bf.png --vasculature-path green.png -
 | `angiogenesis` | angiogenesis (needs a vessel channel) |
 | `dissemination` | dissemination (needs a tumor channel) |
 
+Errors in one fish (missing file, wrong channel, a mode without its channel)
+are reported as `[ERROR]` and that fish is skipped; the batch continues. Exit
+code: `0` all fish analyzed, `1` some fish skipped, `2` invalid arguments. The
+module CLIs behave the same way.
+
 Outputs in `--output-dir`: `angiogenesis_metrics.csv`, `<fish>_qa_overlay.png`,
 `dissemination_metrics.csv`, `<fish>_dissemination_qa.png`, `specimen_summary.csv`.
 
